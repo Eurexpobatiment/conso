@@ -5,6 +5,7 @@
  *  - un salon = une réservation EBMS bleu foncé ou bleue (couleurs 002060 et 0070C0 ; les vertes, options et travaux
  *    sont laissés de côté) qui a une phase d'exploitation (code E) ;
  *  - dates du salon = premier et dernier jour d'EXPLOITATION (montage et démontage laissés de côté) ;
+ *  - halls du salon = ceux qui ont de l'exploitation (pas ceux réservés pour le seul montage ou la logistique) ;
  *  - les réservations dont le titre contient « stockage » ne sont pas des salons ;
  *  - seuls les salons pas encore finis sont proposés ; rien n'est écrit sans validation.
  * Un salon créé garde dans ses notes « Créé depuis le planning EBMS : <titre EBMS> » : c'est ce qui le relie à sa
@@ -74,7 +75,8 @@
    * periodes : [{ debut, fin, esp, titres, cols, T, P, majLe }] (le champ « data » des documents Documents/ebms-…, ou la
    * lecture directe d'un fichier). Sur les jours communs à deux imports, le plus récent l'emporte ; une réservation à
    * cheval sur deux trimestres est recollée par son titre.
-   * Retour : [{ titre, couleur, debut, fin (exploitation, '' s'il n'y en a pas), esp: [espaces EBMS] }] */
+   * Retour : [{ titre, couleur, debut, fin (exploitation, '' s'il n'y en a pas), esp: [espaces EBMS réservés],
+ *            espE: [ceux qui ont de l'exploitation : un hall réservé pour le seul montage ou la logistique n'en fait pas partie] }] */
   function evenements(periodes) {
     var per = (periodes || []).filter(function (o) { return o && estIso(o.debut) && estIso(o.fin) && Array.isArray(o.T) && Array.isArray(o.esp) && Array.isArray(o.titres); })
       .map(function (o) { return Object.assign({}, o, { majLe: String(o.majLe || '') }); });
@@ -100,10 +102,10 @@
         if (!esp || !titre || esp[0] === 'Repères') return;
         reste(o + t[1], o + t[1] + t[2] - 1, i).forEach(function (xy) {
           var k = '$' + titre, ev = evs[k];
-          if (!ev) { ev = evs[k] = { titre: titre, esp: [], vus: {}, cols: {}, d: Infinity, f: -Infinity }; ordre.push(ev); }
+          if (!ev) { ev = evs[k] = { titre: titre, esp: [], vus: {}, espE: [], vusE: {}, cols: {}, d: Infinity, f: -Infinity }; ordre.push(ev); }
           if (!ev.vus[esp[1]]) { ev.vus[esp[1]] = 1; ev.esp.push(esp[1]); }
           ev.cols[col] = (ev.cols[col] || 0) + (xy[1] - xy[0] + 1);
-          (expl[t[0]] || []).forEach(function (ab) { var a = Math.max(ab[0], xy[0]), b = Math.min(ab[1], xy[1]); if (a <= b) { ev.d = Math.min(ev.d, a); ev.f = Math.max(ev.f, b); } });
+          (expl[t[0]] || []).forEach(function (ab) { var a = Math.max(ab[0], xy[0]), b = Math.min(ab[1], xy[1]); if (a <= b) { ev.d = Math.min(ev.d, a); ev.f = Math.max(ev.f, b); if (!ev.vusE[esp[1]]) { ev.vusE[esp[1]] = 1; ev.espE.push(esp[1]); } } });
         });
       });
     });
@@ -111,7 +113,7 @@
       var best = '', n = -1; Object.keys(ev.cols).forEach(function (c) { if (ev.cols[c] > n) { n = ev.cols[c]; best = c; } });
       // une réservation bleue garde sa couleur même si une partie de ses cases est d'une autre teinte
       COULEURS.forEach(function (c) { if (ev.cols[c] && COULEURS.indexOf(best) < 0) best = c; });
-      return { titre: ev.titre, couleur: best, debut: isFinite(ev.d) ? isoN(ev.d) : '', fin: isFinite(ev.f) ? isoN(ev.f) : '', esp: ev.esp };
+      return { titre: ev.titre, couleur: best, debut: isFinite(ev.d) ? isoN(ev.d) : '', fin: isFinite(ev.f) ? isoN(ev.f) : '', esp: ev.esp, espE: ev.espE };
     });
   }
   /** Les réservations qui sont des salons pour l'appli Consommations (bleu foncé ou bleu, avec exploitation, hors stockage) */
@@ -193,7 +195,7 @@
     var creer = [], dates = [], lies = 0, noms = {};
     S.forEach(function (s) { noms[norm(s.salon)] = 1; });
     E.forEach(function (e) {
-      var s = parNote['$' + norm(e.titre)], halls = hallsConso(e.esp, hallsListe);
+      var s = parNote['$' + norm(e.titre)], halls = hallsConso(e.espE, hallsListe);
       if (s) {
         lies++;
         if (String(s.fige || '').toUpperCase() !== 'OUI' && (s.debut !== e.debut || s.fin !== e.fin))
