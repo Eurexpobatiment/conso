@@ -1544,11 +1544,9 @@ function pvImport(){
 function pvPdf(){
   $('pvPdfMsg').innerHTML='<div class="banner info">Rapport PDF : '
     +'<button type="button" class="btn sm" id="pvDl">Enregistrer sur l\'ordinateur…</button> '
-    +(PV.periode?'':'<button type="button" class="btn sm" id="pvDrive">Enregistrer dans Drive (ancien script)</button> ')
     +'<button type="button" class="btn sm" id="pvNo">Annuler</button></div>';
   $('pvNo').onclick=function(){$('pvPdfMsg').innerHTML='';};
   $('pvDl').onclick=function(){pvPdfGen_('fichier');};
-  if($('pvDrive'))$('pvDrive').onclick=function(){pvPdfGen_('drive');};
 }
 function pvPdfGen_(mode){
   var b=$('pvBtnPdf');b.disabled=true;b.textContent='Génération…';
