@@ -162,7 +162,7 @@
     if (document.body) document.body.classList.toggle('ro', lecture);
     else document.addEventListener('DOMContentLoaded', function () { document.body.classList.toggle('ro', lecture); });
   }
-  var MODIFS = ['saveReleve', 'setDatesReleve', 'saveSalon', 'deleteSalon', 'saveParams', 'saveHalls', 'saveCorr', 'saveLignes',
+  var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveHalls', 'saveCorr', 'saveLignes',
     'saveMeteoJour', 'majMeteo', 'installerMajMeteoQuotidienne', 'pvEnregistrer', 'pvSupprimerIndispo', 'chImporterCharte', 'fbCleMeteo'];
   function refusLecture() { return Promise.reject(new Error('Consultation seule : seul le responsable peut modifier cette appli.')); }
 
@@ -290,6 +290,18 @@
         var o = Object.assign({}, s, { dateAvant: da || '', dateApres: dp || '' });
         var w = M.preparerSalon(D, o);
         ecrire(F.setDoc(F.doc(db, 'ConsoSalons', sid), w), 'Date');
+        D.salons = D.salons.map(function (x) { return x.id === sid ? w : x; });
+        return M.getSalonCalcule(D, sid);
+      });
+    },
+    /* Dates d'un salon seulement (changement de dates repris du Planning EBMS) : le reste de la fiche n'est pas touché */
+    setDatesSalon: function (sid, debut, fin) {
+      return prets().then(ensureAuth).then(function () {
+        var s = D.salons.filter(function (x) { return x.id === sid; })[0];
+        if (!s) throw new Error('Salon introuvable');
+        if (!/^\d{4}-\d\d-\d\d$/.test(String(debut)) || !/^\d{4}-\d\d-\d\d$/.test(String(fin)) || fin < debut) throw new Error('Dates incorrectes');
+        var w = M.preparerSalon(D, Object.assign({}, s, { debut: debut, fin: fin }));
+        ecrire(F.setDoc(F.doc(db, 'ConsoSalons', sid), w), 'Dates du salon');
         D.salons = D.salons.map(function (x) { return x.id === sid ? w : x; });
         return M.getSalonCalcule(D, sid);
       });

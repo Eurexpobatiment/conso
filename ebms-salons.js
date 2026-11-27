@@ -76,7 +76,8 @@
    * lecture directe d'un fichier). Sur les jours communs à deux imports, le plus récent l'emporte ; une réservation à
    * cheval sur deux trimestres est recollée par son titre.
    * Retour : [{ titre, couleur, debut, fin (exploitation, '' s'il n'y en a pas), esp: [espaces EBMS réservés],
- *            espE: [ceux qui ont de l'exploitation : un hall réservé pour le seul montage ou la logistique n'en fait pas partie] }] */
+ *            espE: [ceux qui ont de l'exploitation : un hall réservé pour le seul montage ou la logistique n'en fait pas partie],
+ *            resDebut, resFin : premier et dernier jour de la réservation, montage et démontage compris }] */
   function evenements(periodes) {
     var per = (periodes || []).filter(function (o) { return o && estIso(o.debut) && estIso(o.fin) && Array.isArray(o.T) && Array.isArray(o.esp) && Array.isArray(o.titres); })
       .map(function (o) { return Object.assign({}, o, { majLe: String(o.majLe || '') }); });
@@ -102,9 +103,10 @@
         if (!esp || !titre || esp[0] === 'Repères') return;
         reste(o + t[1], o + t[1] + t[2] - 1, i).forEach(function (xy) {
           var k = '$' + titre, ev = evs[k];
-          if (!ev) { ev = evs[k] = { titre: titre, esp: [], vus: {}, espE: [], vusE: {}, cols: {}, d: Infinity, f: -Infinity }; ordre.push(ev); }
+          if (!ev) { ev = evs[k] = { titre: titre, esp: [], vus: {}, espE: [], vusE: {}, cols: {}, d: Infinity, f: -Infinity, rd: Infinity, rf: -Infinity }; ordre.push(ev); }
           if (!ev.vus[esp[1]]) { ev.vus[esp[1]] = 1; ev.esp.push(esp[1]); }
           ev.cols[col] = (ev.cols[col] || 0) + (xy[1] - xy[0] + 1);
+          ev.rd = Math.min(ev.rd, xy[0]); ev.rf = Math.max(ev.rf, xy[1]);
           (expl[t[0]] || []).forEach(function (ab) { var a = Math.max(ab[0], xy[0]), b = Math.min(ab[1], xy[1]); if (a <= b) { ev.d = Math.min(ev.d, a); ev.f = Math.max(ev.f, b); if (!ev.vusE[esp[1]]) { ev.vusE[esp[1]] = 1; ev.espE.push(esp[1]); } } });
         });
       });
@@ -113,7 +115,8 @@
       var best = '', n = -1; Object.keys(ev.cols).forEach(function (c) { if (ev.cols[c] > n) { n = ev.cols[c]; best = c; } });
       // une réservation bleue garde sa couleur même si une partie de ses cases est d'une autre teinte
       COULEURS.forEach(function (c) { if (ev.cols[c] && COULEURS.indexOf(best) < 0) best = c; });
-      return { titre: ev.titre, couleur: best, debut: isFinite(ev.d) ? isoN(ev.d) : '', fin: isFinite(ev.f) ? isoN(ev.f) : '', esp: ev.esp, espE: ev.espE };
+      return { titre: ev.titre, couleur: best, debut: isFinite(ev.d) ? isoN(ev.d) : '', fin: isFinite(ev.f) ? isoN(ev.f) : '', esp: ev.esp, espE: ev.espE,
+        resDebut: isoN(ev.rd), resFin: isoN(ev.rf) };
     });
   }
   /** Les réservations qui sont des salons pour l'appli Consommations (bleu foncé ou bleu, avec exploitation, hors stockage) */
@@ -184,16 +187,21 @@
    * Retour : {
    *   creer : [{ titre, salon (nom proposé), debut, fin, halls, hallsEbms }]  réservations sans salon dans l'appli,
    *   dates : [{ id, salon, titre, debut, fin (actuelles), nd, nf (EBMS) }]    salons créés depuis EBMS dont les dates ont bougé,
-   *   nbEbms : nombre de salons EBMS à venir, nbLies : ceux qui ont déjà leur salon } */
+   *   nbEbms : nombre de salons EBMS à venir, nbLies : ceux qui ont déjà leur salon,
+ *   coupes : titres des réservations au bord du planning importé (laissées de côté tant que le trimestre voisin manque) } */
   function mots(s) { return norm(String(s || '').replace(/\b\d{1,2}\s*[\/.]\s*(?:20)?\d{2}\b/g, ' ')).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !/^20\d\d$/.test(w) && !PETITS[w] && ['salon', 'festival', 'lyon', 'concours', 'expo', 'exposition', 'congres', 'france', 'europe', 'world'].indexOf(w) < 0; }); }
   function titreNote(s) { var n = String(s && s.notes || ''), i = n.indexOf(NOTE); return i < 0 ? '' : n.slice(i + NOTE.length).split('\n')[0].trim(); }
   function propositions(periodes, salons, hallsListe, auj) {
     auj = estIso(auj) ? auj : new Date().toISOString().slice(0, 10);
-    var E = salonsEbms(periodes).filter(function (e) { return e.fin >= auj; });
+    // réservation qui touche le bord du planning importé (le trimestre voisin n'est pas là) : ses dates peuvent être incomplètes
+    var deb = {}, fins = {};
+    (periodes || []).forEach(function (p) { if (p && estIso(p.debut) && estIso(p.fin)) { deb[jourN(p.debut)] = 1; fins[jourN(p.fin)] = 1; } });
+    function coupee(e) { var a = jourN(e.resDebut), b = jourN(e.resFin); return (deb[a] && !fins[a - 1]) || (fins[b] && !deb[b + 1]); }
+    var coupes = [];
+    var E = salonsEbms(periodes).filter(function (e) { return e.fin >= auj; }).filter(function (e) { if (coupee(e)) { coupes.push(e.titre); return false; } return true; });
     var S = (salons || []).filter(function (s) { return s && s.id; });
     var parNote = {}; S.forEach(function (s) { var t = titreNote(s); if (t) parNote['$' + norm(t)] = s; });
-    var creer = [], dates = [], lies = 0, noms = {};
-    S.forEach(function (s) { noms[norm(s.salon)] = 1; });
+    var creer = [], dates = [], lies = 0;
     E.forEach(function (e) {
       var s = parNote['$' + norm(e.titre)], halls = hallsConso(e.espE, hallsListe);
       if (s) {
@@ -215,9 +223,11 @@
     });
     // noms : l'année suffit, sauf si deux salons porteraient le même nom (deux éditions la même année)
     var compte = {};
-    creer.forEach(function (c) { c.salon = nomPropose(c.titre, c.debut); var k = norm(c.salon); compte[k] = (compte[k] || 0) + 1; });
-    creer.forEach(function (c) { var k = norm(c.salon); if (compte[k] > 1 || noms[k]) c.salon = nomPropose(c.titre, c.debut, true); });
-    return { creer: creer, dates: dates, nbEbms: E.length, nbLies: lies };
+    function base(n) { return norm(String(n).replace(/\b\d{1,2}\s*\/\s*(20\d\d)\b/, '$1')); }   // « … 03/2027 » et « … 2027 » : même nom
+    S.forEach(function (s) { compte[base(s.salon)] = 1; });
+    creer.forEach(function (c) { c.salon = nomPropose(c.titre, c.debut); var k = base(c.salon); compte[k] = (compte[k] || 0) + 1; });
+    creer.forEach(function (c) { if (compte[base(c.salon)] > 1) c.salon = nomPropose(c.titre, c.debut, true); });
+    return { creer: creer, dates: dates, nbEbms: E.length, nbLies: lies, coupes: coupes };
   }
 
   /** Numéro du prochain salon (« S098 ») */
@@ -233,6 +243,17 @@
     return o;
   }
 
-  root.EBS = { lire: lire, evenements: evenements, salonsEbms: salonsEbms, hallsConso: hallsConso, nomPropose: nomPropose,
+  /* Réservations décochées à la dernière validation : reproposées, mais décochées d'office (gardé sur l'appareil) */
+  var CLE_NON = 'ebms_conso_non';
+  function refus() { try { var a = JSON.parse(root.localStorage.getItem(CLE_NON) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function noterRefus(non, oui) {
+    try {
+      var a = refus().filter(function (t) { return (oui || []).indexOf(t) < 0; });
+      (non || []).forEach(function (t) { if (a.indexOf(t) < 0) a.push(t); });
+      root.localStorage.setItem(CLE_NON, JSON.stringify(a.slice(-300)));
+    } catch (e) {}
+  }
+
+  root.EBS = { refus: refus, noterRefus: noterRefus, lire: lire, evenements: evenements, salonsEbms: salonsEbms, hallsConso: hallsConso, nomPropose: nomPropose,
     propositions: propositions, idSuivant: idSuivant, docSalon: docSalon, titreNote: titreNote, NOTE: NOTE, COULEURS: COULEURS, SALON_KEYS: SALON_KEYS };
 })(typeof window !== 'undefined' ? window : globalThis);
