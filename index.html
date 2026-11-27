@@ -118,6 +118,7 @@ details.tg[open] summary .chev{transform:rotate(90deg)}
 .ln input{font-variant-numeric:tabular-nums;text-align:right;padding:9px 10px;font-size:16px}
 .ln input::placeholder{color:var(--muted);opacity:.65}
 .ln .foot{font-size:12px;margin-top:5px;display:flex;gap:10px;color:var(--text-2)}
+.ln .src{font-size:12px;margin-top:5px;color:var(--text-2)}
 .st{width:8px;height:8px;border-radius:50%;display:inline-block;background:transparent}
 .st.saving{background:var(--warn)} .st.ok{background:var(--good)} .st.err{background:var(--bad)}
 .neg{color:var(--bad);font-weight:600}
@@ -1065,7 +1066,12 @@ function lineHtml(L){
   if(ph==='av'&&prop.some(function(x){return x}))foot+='<span class="muted">· italique = repris du salon précédent, à vérifier</span>';
   if(ph==='av'&&prev.some(function(x){return x!==''&&x!=null}))foot+='<span class="muted">· gris = dernier index connu</span>';
   if(ph==='ap')foot+='<span class="muted">· gris = index avant</span>';
-  return '<div class="ln" id="ln-'+L.id+'"><div class="t"><span class="lab">'+esc(L.ligne)+'</span>'+badges+inch+'</div><div class="cpts">'+cp+'</div><div class="foot" id="ft-'+L.id+'">'+foot+'</div></div>';
+  /* phase Avant : salon (et relevé) d'où vient le dernier index connu de chaque compteur */
+  var src='';
+  if(ph==='av'){var so=(S.data.sources&&S.data.sources[L.id])||[], grp={}, ordre=[];
+    for(var k=0;k<L.nb;k++){var o=so[k];if(!o)continue;var lb='<b>'+esc(o.salon)+'</b> (relevé '+o.type+' du '+dfr(o.date)+')';if(!grp[lb]){grp[lb]=[];ordre.push(lb)}grp[lb].push(k+1)}
+    if(ordre.length)src='<div class="src">Dernier index pris sur : '+(ordre.length===1?ordre[0]:ordre.map(function(lb){return 'cpt '+grp[lb].join(', ')+' → '+lb}).join(' · '))+'</div>'}
+  return '<div class="ln" id="ln-'+L.id+'"><div class="t"><span class="lab">'+esc(L.ligne)+'</span>'+badges+inch+'</div><div class="cpts">'+cp+'</div>'+src+'<div class="foot" id="ft-'+L.id+'">'+foot+'</div></div>';
 }
 function renderSum(s){
   var o=s.ind;
