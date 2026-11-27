@@ -1492,10 +1492,11 @@ function pvBars(D,key,col,div,unit,titre,indispo){
 function pvPrecM(m){return (+m.slice(0,4)-1)+m.slice(4)}
 function pvLoadPrec(m){
   var p=pvPrecM(m);if(PV.prec&&PV.prec.mois===p)return;
-  run('pvMois',p).then(function(d){if(PV.periode||PV.mois!==m)return;PV.prec=d;renderPVComp()}).catch(function(e){console.warn(e)});
+  run('pvMois',p).then(function(d){if(PV.periode||!PV.data||PV.data.mois!==m)return;PV.prec=d;renderPVComp()}).catch(function(e){console.warn(e)});
 }
 function renderPVComp(){
   var D=PV.data,G=window.CONSO_RAPPORTS&&CONSO_RAPPORTS.pv,P=PV.periode?null:PV.prec;
+  if(P&&D&&P.mois!==pvPrecM(D.mois))P=null; // année précédente d'un autre mois (changement de mois en cours de chargement)
   var box=function(svg){return '<div style="overflow-x:auto"><div style="min-width:560px">'+svg.replace('<svg ','<svg style="width:100%;display:block" ')+'</div></div>'};
   if(!G||!D){$('pvCompCard').style.display='none';$('pvAnneeChart').innerHTML='';return}
   try{
