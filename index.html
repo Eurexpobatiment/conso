@@ -356,7 +356,8 @@ body.ro #pSalon .form .cap{display:none}
 <div class="card"><h2>Détail par jour <span class="muted small">(kWh, modifiable)</span></h2><div class="tablewrap" id="pvJours"></div>
 <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" id="pvBtnJours">Enregistrer les jours</button></div>
 </div>
-<div class="card"><h2>Cumul <span id="pvAnneeLbl"></span></h2><div class="tablewrap" id="pvAnnee"></div></div>
+<div class="card" id="pvCompCard" style="display:none"><h2>Comparaison avec <span id="pvCompLbl"></span></h2><div id="pvComp"></div></div>
+<div class="card"><h2>Cumul <span id="pvAnneeLbl"></span></h2><div id="pvAnneeChart"></div><div class="tablewrap" id="pvAnnee"></div></div>
 <div class="card"><details><summary><b>Import des relevés</b> <span class="muted small">Postes PTR1-4 · Enspire · Agregio</span></summary>
 <p class="muted small">Coller un JSON (Claude in Chrome le prépare en relevant les portails) : {"inj":[["2026-10-01",1234]],"parking":[["2026-10-01",456]],"mois":{"mois":"2026-10","h43":1500,"commentaire":"…"},"indispo":[{"debut":"05/10/2026 13:00","fin":"05/10/2026 16:30","type":"Prix spot négatif (PSN)","source":"Agregio"}]}. Les jours et indisponibilités déjà présents sont mis à jour, pas dupliqués.</p>
 <textarea id="pvImport" rows="5" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea>
@@ -1327,7 +1328,7 @@ function loadPV(m){
   if(m)pvSetMode(false);
   PV.mois=m||PV.mois||pvMoisPrec();$('pvMoisSel').value=PV.mois;
   $('pvKpis').innerHTML='<div class="muted">Chargement…</div>';
-  return run('pvMois',PV.mois).then(function(d){PV.data=d;renderPV();pvFusionAuto()}).catch(function(e){$('pvKpis').innerHTML='';toast(errMsg(e),true)});
+  return run('pvMois',PV.mois).then(function(d){PV.data=d;if(PV.prec&&PV.prec.mois!==pvPrecM(d.mois))PV.prec=null;renderPV();pvFusionAuto();pvLoadPrec(d.mois)}).catch(function(e){$('pvKpis').innerHTML='';toast(errMsg(e),true)});
 }
 /* ---- FusionSolar (PV hall 4.3) : fonction Firebase conso-api (ancien relais Google en secours) ---- */
 var FS_URL='https://script.google.com/macros/s/AKfycbyhoHfIh_EbvBNRNSKtpwymk4KPOA7EqEl2FOnyH0zhhVwNQiBzHMtQJKcPAb_xUmNc/exec';
@@ -1463,6 +1464,7 @@ function renderPV(){
   });
   h+='</tbody><tfoot><tr><th style="text-align:left">Total (MWh)</th><th>'+pvMW(T.inj)+'</th><th>'+pvMW(T.park)+'</th><th>'+pvMW(T.h43)+'</th><th>'+pvMW(T.auto)+'</th><th>'+pvHM(T.h)+'</th></tr></tfoot></table>';
   $('pvAnnee').innerHTML=h;
+  renderPVComp();
 }
 function pvBars(D,key,col,div,unit,titre,indispo){
   var n=D.jours.length,max=0,tot=0,nb=0;
@@ -1485,6 +1487,23 @@ function pvBars(D,key,col,div,unit,titre,indispo){
     if(et)s+='<text x="'+(x+w/2)+'" y="'+(H-3)+'" text-anchor="'+(lg?'start':'middle')+'" font-size="9" fill="var(--muted)">'+et+'</text>';
   });
   return head+'<div style="overflow-x:auto;margin-bottom:8px"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:'+Math.min(W,560)+'px;display:block">'+s+'</svg></div>';
+}
+/* ---- Même mois de l'année précédente (comparaison) et graphique du cumul : dessinés par rapports.js, comme dans le PDF ---- */
+function pvPrecM(m){return (+m.slice(0,4)-1)+m.slice(4)}
+function pvLoadPrec(m){
+  var p=pvPrecM(m);if(PV.prec&&PV.prec.mois===p)return;
+  run('pvMois',p).then(function(d){if(PV.periode||PV.mois!==m)return;PV.prec=d;renderPVComp()}).catch(function(e){console.warn(e)});
+}
+function renderPVComp(){
+  var D=PV.data,G=window.CONSO_RAPPORTS&&CONSO_RAPPORTS.pv,P=PV.periode?null:PV.prec;
+  var box=function(svg){return '<div style="overflow-x:auto"><div style="min-width:560px">'+svg.replace('<svg ','<svg style="width:100%;display:block" ')+'</div></div>'};
+  if(!G||!D){$('pvCompCard').style.display='none';$('pvAnneeChart').innerHTML='';return}
+  try{
+    $('pvAnneeChart').innerHTML=box(G.anneeSvg(D.annee,P&&P.annee,+D.mois.slice(0,4)))+'<div class="small muted" style="margin:2px 0 10px">Injection et autoconsommation tracées séparément, chacune à son échelle.</div>';
+    var C=G.comparer(D,P);
+    $('pvCompCard').style.display=C?'':'none';
+    if(C){$('pvCompLbl').textContent=C.mois+' '+(C.an-1);$('pvComp').innerHTML=(C.vide?'':box(G.compSvg(C)))+'<div class="small muted" style="margin-top:4px">'+esc(G.note(C))+'</div>'}
+  }catch(e){console.warn(e)}
 }
 function pvChart(D){
   return pvBars(D,'inj','#004C46',1000,'MWh','Injection réseau — postes PTR1 à PTR4 (MWh / jour)',true)+

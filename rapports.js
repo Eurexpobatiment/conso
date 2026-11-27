@@ -809,6 +809,101 @@
     }
     return h;
   }
+  /* ---- graphiques PV communs au rapport PDF et à l'onglet PV ---- */
+  var PV_TH_PDF = { bg: '#fff', txt: '#334155', muted: '#64748B', line: '#E2E8F0', axe: '#94A3B8', titre: '#004C46' };
+  var PV_TH_APP = { bg: null, txt: 'var(--text)', muted: 'var(--muted)', line: 'var(--line)', axe: 'var(--line-2)', titre: 'var(--text)' };
+  var PV_ABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  function pvMoisPrec_(m) { return (+m.slice(0, 4) - 1) + m.slice(4); }
+  function pvA_(a) { return (a || []).some(function (x) { return (x.inj || 0) > 0 || (x.auto || 0) > 0; }); }
+  /** Année : deux graphiques superposés, chacun à son échelle (injection ; autoconsommation parkings + hall 4.3), année précédente en regard si elle est relevée */
+  function pvAnneeSvg(annee, prec, y, th) {
+    th = th || PV_TH_PDF;
+    var avecP = pvA_(prec), W = 1000, L = 58, Rm = 16, pw = W - L - Rm, ph = 118, PH = 176, H = PH * 2 + 30, n = annee.length, bw = pw / n;
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '>' + (th.bg ? '<rect width="' + W + '" height="' + H + '" fill="' + th.bg + '"/>' : '');
+    var P = [
+      { t: 'Injection réseau', c: CH.fonce, v: function (a) { return [(a.inj || 0) / 1000]; }, cs: [CH.fonce] },
+      { t: 'Autoconsommation site', c: CH.vert, v: function (a) { return [(a.park || 0) / 1000, (a.h43 || 0) / 1000]; }, cs: [CH.vert, CH.vertClair], p: function (a) { return (a.auto || 0) / 1000; } }
+    ];
+    P.forEach(function (p, k) {
+      var y0 = k * PH, T = y0 + 30, tot = 0, totP = 0, max = 0;
+      var cur = annee.map(function (a) { var v = p.v(a), t = v.reduce(function (x, z) { return x + z; }, 0); tot += t; max = Math.max(max, t); return { v: v, t: t }; });
+      var pre = avecP ? annee.map(function (a, i) { var b = prec[i] || {}, t = p.p ? p.p(b) : (b.inj || 0) / 1000; totP += t; max = Math.max(max, t); return t; }) : null;
+      var st = pasAxe(max || 1), top = Math.ceil((max || 1) / st) * st; if (top < max * 1.12) top += st; // place pour les étiquettes
+      var Y = function (v) { return T + ph - v / top * ph; };
+      s += '<text x="' + L + '" y="' + (y0 + 16) + '" font-size="13" font-weight="bold" fill="' + th.titre + '">' + e_(p.t) + ' (MWh)</text>';
+      s += '<text x="' + (W - Rm) + '" y="' + (y0 + 16) + '" text-anchor="end" font-size="12" fill="' + th.muted + '">' + e_('total ' + y + ' : ' + pvFr_(tot, 0) + ' MWh' + (avecP ? ' · ' + (y - 1) + ' : ' + pvFr_(totP, 0) + ' MWh' : '')) + '</text>';
+      for (var v = 0; v <= top + 1e-9; v += st) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + th.line + '"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="' + th.muted + '">' + nb(v) + '</text>';
+      var cw = avecP ? bw * 0.36 : bw * 0.58;
+      cur.forEach(function (c, i) {
+        var xc = L + i * bw + bw / 2, x = avecP ? xc + 1 : xc - cw / 2, acc = 0;
+        if (avecP && pre[i] > 0) {
+          s += '<rect x="' + (xc - cw - 1).toFixed(1) + '" y="' + Y(pre[i]).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + (Y(0) - Y(pre[i])).toFixed(1) + '" fill="' + CH.ardoise + '"/>';
+          s += '<text x="' + (xc - cw / 2 - 1).toFixed(1) + '" y="' + (Y(pre[i]) - 4).toFixed(1) + '" text-anchor="middle" font-size="9.5" fill="' + th.muted + '">' + nb(pre[i]) + '</text>';
+        }
+        c.v.forEach(function (val, j) {
+          if (!(val > 0)) return;
+          s += '<rect x="' + x.toFixed(1) + '" y="' + Y(acc + val).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + (Y(acc) - Y(acc + val)).toFixed(1) + '" fill="' + p.cs[j] + '"/>';
+          acc += val;
+        });
+        if (c.t > 0) s += '<text x="' + (x + cw / 2).toFixed(1) + '" y="' + (Y(c.t) - 4).toFixed(1) + '" text-anchor="middle" font-size="' + (avecP ? 9.5 : 11) + '" font-weight="bold" fill="' + th.txt + '">' + nb(c.t) + '</text>';
+        s += '<text x="' + xc.toFixed(1) + '" y="' + (T + ph + 15) + '" text-anchor="middle" font-size="11" fill="' + th.txt + '">' + e_(PV_ABR[+annee[i].mois.slice(5, 7) - 1] || annee[i].label.slice(0, 4)) + '</text>';
+      });
+      s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="' + th.axe + '"/>';
+    });
+    var lg = [{ name: 'Injection réseau', color: CH.fonce }, { name: 'PV parkings', color: CH.vert }, { name: 'PV hall 4.3', color: CH.vertClair }];
+    if (avecP) lg.push({ name: 'Année ' + (y - 1), color: CH.ardoise });
+    s += legende(lg, L, H - 8, W).replace(/fill="#334155"/g, 'fill="' + th.txt + '"');
+    return s + '</svg>';
+  }
+  /** Mois comparé au même mois de l'année précédente, sur les mêmes jours (jusqu'au dernier jour relevé du mois) */
+  function pvComparer_(R, P) {
+    if (!R || !P || R.d0) return null;
+    var an = +R.mois.slice(0, 4), m = PV_MOIS_FR[+R.mois.slice(5, 7) - 1], dernier = 0;
+    function un(k, t, c) {
+      var cur = null, prev = null, last = 0;
+      (R.jours || []).forEach(function (j) { if (isN_(j[k])) { cur = (cur || 0) + j[k]; last = Math.max(last, +j.d.slice(8)); } });
+      if (cur === null && k === 'h43' && isN_(R.h43)) { cur = R.h43; prev = isN_(P.h43) ? P.h43 : null; } // saisie mensuelle (index TGBT)
+      else if (cur !== null) (P.jours || []).forEach(function (j) { if (isN_(j[k]) && +j.d.slice(8) <= last) prev = (prev || 0) + j[k]; });
+      dernier = Math.max(dernier, last);
+      return { t: t, c: c, cur: cur, prev: prev };
+    }
+    var L = [un('inj', 'Injection réseau', CH.fonce), un('park', 'PV parkings', CH.vert), un('h43', 'PV hall 4.3', CH.vertClair)];
+    var tot = { t: 'Production PV totale', c: CH.orange, cur: null, prev: 0 };
+    L.forEach(function (x) { if (x.cur === null) return; tot.cur = (tot.cur || 0) + x.cur; if (x.prev === null) tot.prev = null; else if (tot.prev !== null) tot.prev += x.prev; });
+    if (tot.cur === null) tot.prev = null;
+    tot.partiel = tot.prev === null && L.some(function (x) { return x.prev !== null; });
+    L.push(tot);
+    return { an: an, mois: m, items: L, dernier: dernier, complet: dernier >= R.nbJ, vide: !L.some(function (x) { return x.prev !== null; }) };
+  }
+  function pvCompNote_(C) {
+    if (!C) return '';
+    if (C.vide) return 'Aucun relevé de production en ' + C.mois + ' ' + (C.an - 1) + ' dans l\'appli : la comparaison s\'affichera dès que ces relevés seront importés (onglet PV, Import des relevés).';
+    return (C.complet ? '' : 'Mois en cours : comparaison sur les mêmes jours, du 1er au ' + C.dernier + ' ' + C.mois + '. ') + 'Écart en % par rapport à ' + C.mois + ' ' + (C.an - 1) + ' ; chaque graphique a sa propre échelle.';
+  }
+  function pvCompSvg(C, th) {
+    th = th || PV_TH_PDF;
+    var W = 1000, H = 290, n = C.items.length, pw = W / n, base = H - 44, hmax = 150;
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '>' + (th.bg ? '<rect width="' + W + '" height="' + H + '" fill="' + th.bg + '"/>' : '');
+    var ab = PV_ABR[PV_MOIS_FR.indexOf(C.mois)] || C.mois;
+    C.items.forEach(function (it, i) {
+      var x0 = i * pw, xc = x0 + pw / 2, max = Math.max(it.cur || 0, it.prev || 0) || 1, bwd = 62, gap = 14;
+      if (i) s += '<line x1="' + x0 + '" x2="' + x0 + '" y1="10" y2="' + (H - 10) + '" stroke="' + th.line + '"/>';
+      s += '<text x="' + xc + '" y="22" text-anchor="middle" font-size="14" font-weight="bold" fill="' + th.titre + '">' + e_(it.t) + '</text>';
+      var d = (it.cur !== null && it.prev > 0) ? (it.cur - it.prev) / it.prev * 100 : null;
+      s += d === null ? '<text x="' + xc + '" y="42" text-anchor="middle" font-size="12" fill="' + th.muted + '">' + e_(it.cur === null ? 'non relevé' : it.partiel ? 'non comparable (relevés ' + (C.an - 1) + ' incomplets)' : 'pas de relevé en ' + (C.an - 1)) + '</text>'
+        : '<text x="' + xc + '" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="' + (d >= 0 ? CH.vert : CH.corail) + '">' + (d >= 0 ? '+' : '−') + pvFr_(Math.abs(d), Math.abs(d) < 10 ? 1 : 0) + ' %</text>';
+      [[it.prev, CH.ardoise, C.an - 1, xc - gap / 2 - bwd], [it.cur, it.c, C.an, xc + gap / 2]].forEach(function (b) {
+        var v = b[0], hh = v > 0 ? Math.max(2, v / max * hmax) : 0, bx = b[3];
+        if (v === null) s += '<rect x="' + bx + '" y="' + (base - 24) + '" width="' + bwd + '" height="24" fill="none" stroke="' + th.axe + '" stroke-dasharray="4 3"/>';
+        else if (hh) s += '<rect x="' + bx + '" y="' + (base - hh).toFixed(1) + '" width="' + bwd + '" height="' + hh.toFixed(1) + '" fill="' + b[1] + '"/>';
+        s += '<text x="' + (bx + bwd / 2) + '" y="' + (base - (v === null ? 24 : hh) - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="' + th.txt + '">' + (v === null ? '—' : pvFr_(v / 1000, 1)) + '</text>';
+        s += '<text x="' + (bx + bwd / 2) + '" y="' + (base + 16) + '" text-anchor="middle" font-size="11" fill="' + th.txt + '">' + e_(ab + ' ' + b[2]) + '</text>';
+      });
+      s += '<line x1="' + (xc - gap / 2 - bwd - 10) + '" x2="' + (xc + gap / 2 + bwd + 10) + '" y1="' + base + '" y2="' + base + '" stroke="' + th.axe + '"/>';
+      s += '<text x="' + xc + '" y="' + (base + 32) + '" text-anchor="middle" font-size="10" fill="' + th.muted + '">MWh</text>';
+    });
+    return s + '</svg>';
+  }
   function pvRapportHtml_(R, X, D) {
     var y = R.mois.slice(0, 4), titre = R.label.charAt(0).toUpperCase() + R.label.slice(1);
     var part = (R.prod > 0 && R.auto !== null) ? R.auto / R.prod * 100 : null;
@@ -859,9 +954,14 @@
     }
     if (R.comm) h += '<h2>Commentaire</h2><p>' + pvEsc_(R.comm).replace(/\n/g, '<br>') + '</p>';
     h += pvSiteHtml_(R, S, E);
-    h += '<h2>Cumul ' + y + '</h2>' + img_(colonnes({ labels: R.annee.map(function (a) { return a.label.slice(0, 4); }), legend: true, ytitle: 'MWh', w: 1000, h: 300,
-      series: [{ name: 'Injection réseau', color: CH.fonce, values: R.annee.map(function (a) { return Math.round(a.inj || 0) / 1000; }) },
-        { name: 'Autoconsommation site', color: CH.vert, values: R.annee.map(function (a) { return Math.round(a.auto || 0) / 1000; }) }] }), 680);
+    var C = pvComparer_(R, R.prec);
+    if (C) {
+      h += '<h2>Comparaison avec ' + C.mois + ' ' + (C.an - 1) + '</h2>';
+      if (!C.vide) h += img_(pvCompSvg(C), 680);
+      h += '<p class="muted">' + pvEsc_(pvCompNote_(C)) + '</p>';
+    }
+    h += '<h2>Cumul ' + y + '</h2>' + img_(pvAnneeSvg(R.annee, R.prec && R.prec.annee, +y), 680);
+    h += '<p class="muted">Injection et autoconsommation sont tracées séparément, chacune à son échelle (l\'injection est environ 20 fois plus élevée).</p>';
     h += '<table><tr><th class="l">Mois</th><th>Injection (MWh)</th><th>PV parkings (MWh)</th><th>PV hall 4.3 (MWh)</th><th>Autoconso. (MWh)</th><th>Indispo.</th></tr>';
     var T = { inj: 0, park: 0, h43: 0, auto: 0, h: 0 };
     R.annee.forEach(function (a) {
@@ -884,8 +984,9 @@
   }
   function rapportPV(mois) {
     // les données PV (injection, parkings, hall 4.3, indisponibilités) sont encore dans le classeur : lues au script
-    return Promise.all([FB.prets(), lireCharte(), FB.script('pvMois', [mois])]).then(function (r) {
+    return Promise.all([FB.prets(), lireCharte(), FB.script('pvMois', [mois]), FB.script('pvMois', [pvMoisPrec_(mois)]).catch(function (e) { console.warn(e); return null; })]).then(function (r) {
       var R = r[2], D = FB.D, X = M.tousCalcules(D);
+      R.prec = r[3]; // même mois de l'année précédente (comparaison)
       IMGS = [];
       return fairePdf(pvRapportHtml_(R, X, D), 'Rapport PV ' + R.mois + '.pdf');
     });
@@ -1078,5 +1179,6 @@
     etatMajQuotidienne: function () { return true; },
     chImporterCharte: importerCharte
   };
-  window.CONSO_RAPPORTS = { rapportSalon: rapportSalon, rapportPV: rapportPV, exportCsv: exportCsv, planSvg: planSvg_ };
+  window.CONSO_RAPPORTS = { rapportSalon: rapportSalon, rapportPV: rapportPV, exportCsv: exportCsv, planSvg: planSvg_,
+    pv: { moisPrec: pvMoisPrec_, comparer: pvComparer_, note: pvCompNote_, compSvg: function (C) { return pvCompSvg(C, PV_TH_APP); }, anneeSvg: function (a, p, y) { return pvAnneeSvg(a, p, y, PV_TH_APP); } } };
 })();
