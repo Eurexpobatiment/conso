@@ -970,7 +970,6 @@
       h += '<p class="muted">Les rampes de montée/descente des groupes A et B ne sont pas comptées par Agregio.</p>';
     }
     if (R.comm) h += '<h2>Commentaire</h2><p>' + pvEsc_(R.comm).replace(/\n/g, '<br>') + '</p>';
-    h += pvSiteHtml_(R, S, E);
     h += '<h2 class="brk">Détail par jour</h2><table><tr><th class="l">Jour</th><th>Injection (kWh)</th><th>PV parkings (kWh)</th><th>PV hall 4.3 (kWh)</th><th>Indisponibilité</th></tr>';
     var js = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
     R.jours.forEach(function (j) {
@@ -979,6 +978,7 @@
         '</td><td>' + pvFr_(j.park, 0) + '</td><td>' + pvFr_(j.h43, 0) + '</td><td>' + (j.h > 0 ? pvHM_(j.h) : '') + '</td></tr>';
     });
     h += '<tr class="tot"><td class="l">Total</td><td>' + pvFr_(R.jInj ? R.inj : null, 0) + '</td><td>' + pvFr_(R.jPark ? R.park : null, 0) + '</td><td>' + pvFr_(R.jH43 ? R.h43 * 1 : null, 0) + '</td><td>' + pvHM_(R.hInd) + '</td></tr></table>';
+    h += pvSiteHtml_(R, S, E);
     h += chFin_('Rapport généré le ' + paris() + '. Sources : injection = somme des postes PTR1 à PTR4, PV parkings Enspire (Huawei), PV hall 4.3 FusionSolar (Huawei) ou index TGBT, indisponibilités Agregio (activations à prix spot négatif).');
     return { cover: cover, body: h };
   }
