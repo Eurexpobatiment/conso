@@ -11,6 +11,7 @@
 <script src="metier.js"></script>
 <script src="donnees.js"></script>
 <script src="rapports.js"></script>
+<script src="ebms-salons.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function(){});</script>
 <style>
 :root{
@@ -308,6 +309,10 @@ body.ro #pSalon .form .cap{display:none}
       <div class="row" style="margin-top:12px"><button class="btn" id="btnAddLigne">＋ Ligne</button><span class="spacer"></span><span class="small muted" id="lgEtat"></span><label class="small" style="display:flex;align-items:center;gap:6px">Modifications valables à partir du <input type="date" id="lgDepuis" style="width:auto;padding:5px 6px" title="Vide : les modifications s'appliquent aussi aux salons passés"></label><button class="btn primary" id="btnSaveLignes">Enregistrer les lignes</button></div>
       <div class="small muted" style="margin-top:10px">Données dans Firebase. Le Google Sheets n'en est plus qu'une copie (rapports PDF, archive) : <a id="sheetLink" target="_blank">ouvrir</a>.</div>
     </div>
+<div class="card"><h2>Planning EBMS</h2>
+<p class="muted small" style="margin-top:0">Au cas où : importer ici un export Excel « Planning réservations » d'EBMS (un ou plusieurs trimestres) pour créer les salons qui manquent et mettre à jour leurs dates. En temps normal, c'est proposé dans l'appli Équipe après chaque import du Planning EBMS. Le planning de l'appli Équipe n'est pas modifié par cet import.</p>
+<div class="row" style="margin-top:8px"><input type="file" id="ebFile" accept=".xlsx,.xlsm,.xls" multiple style="flex:1;min-width:200px"><button class="btn sm primary" id="ebBtn">Analyser</button></div>
+<div id="ebRes" style="margin-top:10px"></div></div>
 <div class="card"><h2>Charte des rapports PDF</h2>
 <div class="small" id="chEtat">—</div>
 <div class="row" style="margin-top:8px"><input type="file" id="chFile" accept=".pptx,.png,.jpg,.jpeg" style="flex:1;min-width:200px"><select id="chRole" style="width:auto"><option value="photo">Image : photo</option><option value="logo">Image : logo</option></select><button class="btn sm primary" id="chBtn">Importer</button></div>
@@ -1244,6 +1249,73 @@ $('btnSaveTemp').onclick=function(){
   if(isNaN(mn)||isNaN(mx)){toast('Températures non reconnues',1);return}
   run('saveParams',{TempSheetId:$('tSheetId').value.trim(),ConfortMin:mn,ConfortMax:mx}).then(function(b){B=b;renderAll();toast('Réglages températures enregistrés')}).catch(function(e){toast(errMsg(e),1)});
 };
+
+/* ============ Planning EBMS (Réglages) : salons d'après un export EBMS, en secours de l'appli Équipe ============
+   Même logique que l'appli Équipe (ebms-salons.js) : réservations bleu foncé et bleues, dates et halls d'exploitation.
+   Rien n'est écrit sans validation. */
+var EBP=null;
+function ebXlsx(){
+  if(window.XLSX)return Promise.resolve();
+  return new Promise(function(ok,ko){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    s.onload=function(){ok()};s.onerror=function(){ko(new Error('Lecture du fichier impossible (pas de connexion ?)'))};document.head.appendChild(s)});
+}
+function ebDuAu(a,b){return a===b?'le '+dfr(a):'du '+dfr(a)+' au '+dfr(b)}
+function ebAnalyser(){
+  var F=[].slice.call($('ebFile').files||[]);
+  if(!F.length){toast('Choisir d\'abord un export EBMS (.xlsx)',1);return}
+  if(!window.EBS){toast('Recharger la page pour terminer la mise à jour de l\'appli',1);return}
+  $('ebBtn').disabled=true;$('ebRes').innerHTML='<div class="small muted">Lecture…</div>';
+  ebXlsx().then(function(){return Promise.all(F.map(function(f){return f.arrayBuffer().then(function(buf){
+    try{return {p:EBS.lire(XLSX.read(buf,{cellStyles:true}),f.name,XLSX)}}catch(e){return {ko:f.name+' : '+errMsg(e)}}})}))})
+  .then(function(R){
+    var per=R.filter(function(r){return r.p}).map(function(r,i){r.p.majLe=String(i);return r.p}), ko=R.filter(function(r){return r.ko}).map(function(r){return r.ko});
+    if(!per.length){$('ebRes').innerHTML='<div class="banner warn">'+esc(ko.join(' ; ')||'Fichier illisible')+'</div>';return}
+    per.sort(function(a,b){return a.debut.localeCompare(b.debut)});per.forEach(function(p,i){p.majLe=String(i)});
+    var auj=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+    // tous les salons (l'écran n'a que ceux de l'année de suivi) et les halls des Réglages
+    var D0=(window.CONSO_FB&&CONSO_FB.D)||{};
+    EBP=EBS.propositions(per,D0.salons&&D0.salons.length?D0.salons:B.salons,D0.halls&&D0.halls.length?D0.halls:B.halls,auj);
+    ebAfficher(per,ko);
+  }).catch(function(e){$('ebRes').innerHTML='<div class="banner warn">'+esc(errMsg(e))+'</div>'}).then(function(){$('ebBtn').disabled=false});
+}
+function ebAfficher(per,ko){
+  var P=EBP,non=EBS.refus(),h='<div class="small muted" style="margin-bottom:8px">Lu : '+per.map(function(p){return esc(ebDuAu(p.debut,p.fin))}).join(' ; ')+' · '+P.nbEbms+' salon(s) à venir dans EBMS, '+P.nbLies+' déjà dans l\'appli.</div>';
+  if(ko.length)h+='<div class="banner warn">Pas lu : '+ko.map(esc).join(' ; ')+'</div>';
+  if(!P.creer.length&&!P.dates.length)h+='<div class="banner info">Rien à créer ni à modifier : les salons sont à jour.</div>';
+  if(P.creer.length){
+    h+='<h2 style="margin-top:6px">'+P.creer.length+' salon(s) à créer</h2><div class="tablewrap"><table><thead><tr><th></th><th style="text-align:left">Nom (modifiable)</th><th style="text-align:left">Exploitation</th><th style="text-align:left">Halls</th></tr></thead><tbody>'+
+      P.creer.map(function(c,i){return '<tr><td><input type="checkbox" data-ebk="c'+i+'"'+(non.indexOf(c.titre)<0?' checked':'')+' style="width:auto"></td>'+
+        '<td style="text-align:left;min-width:220px"><input data-ebn="'+i+'" value="'+esc(c.salon)+'" maxlength="120"><div class="small muted">EBMS : '+esc(c.titre)+'</div></td>'+
+        '<td style="text-align:left;white-space:nowrap">'+esc(ebDuAu(c.debut,c.fin))+'</td><td style="text-align:left;white-space:normal">'+(c.halls?esc(c.halls.replace(/Hall /g,'').replace(/Galerie /g,'Gal. ')):'<b>aucun hall reconnu</b>')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  }
+  if(P.dates.length){
+    h+='<h2 style="margin-top:14px">'+P.dates.length+' changement(s) de dates</h2><div class="tablewrap"><table><thead><tr><th></th><th style="text-align:left">Salon</th><th style="text-align:left">Dates actuelles</th><th style="text-align:left">Dates EBMS</th></tr></thead><tbody>'+
+      P.dates.map(function(d,i){return '<tr><td><input type="checkbox" data-ebk="d'+i+'" checked style="width:auto"></td><td style="text-align:left">'+esc(d.salon)+'</td>'+
+        '<td style="text-align:left">'+(d.debut&&d.fin?esc(ebDuAu(d.debut,d.fin)):'—')+'</td><td style="text-align:left"><b>'+esc(ebDuAu(d.nd,d.nf))+'</b></td></tr>'}).join('')+'</tbody></table></div>';
+  }
+  if(P.coupes.length)h+='<div class="small muted" style="margin-top:8px">'+P.coupes.length+' réservation(s) au bord de la période importée, laissée(s) de côté tant que le trimestre voisin n\'est pas dans le même import : '+P.coupes.map(esc).join(', ')+'.</div>';
+  if(P.creer.length||P.dates.length)h+='<div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn primary" id="ebOk">Valider</button></div>';
+  $('ebRes').innerHTML=h;
+  if($('ebOk'))$('ebOk').onclick=ebValider;
+}
+function ebValider(){
+  var P=EBP;if(!P)return;
+  var on=function(k){var x=document.querySelector('[data-ebk="'+k+'"]');return !!(x&&x.checked)};
+  var cr=P.creer.map(function(c,i){var n=document.querySelector('[data-ebn="'+i+'"]');return {c:c,nom:(n&&n.value.trim())||c.salon,ok:on('c'+i)}});
+  var A=cr.filter(function(x){return x.ok}), Dt=P.dates.filter(function(d,i){return on('d'+i)});
+  EBS.noterRefus(cr.filter(function(x){return !x.ok}).map(function(x){return x.c.titre}),A.map(function(x){return x.c.titre}));
+  if(!A.length&&!Dt.length){toast('Rien de coché : aucun salon modifié');return}
+  $('ebOk').disabled=true;
+  var suite=Promise.resolve();
+  A.forEach(function(x){suite=suite.then(function(){return run('saveSalon',{salon:x.nom,debut:x.c.debut,fin:x.c.fin,halls:x.c.halls,fige:'NON',notes:EBS.NOTE+x.c.titre})})});
+  Dt.forEach(function(d){suite=suite.then(function(){return run('setDatesSalon',d.id,d.nd,d.nf)})});
+  suite.then(function(){return run('getBootstrap')}).then(function(b){
+    B=b;EBP=null;renderAll();$('ebFile').value='';
+    $('ebRes').innerHTML='<div class="banner info">'+[A.length?A.length+' salon(s) créé(s)':'',Dt.length?Dt.length+' changement(s) de dates':''].filter(Boolean).join(', ')+'.</div>';
+    toast('Salons mis à jour');
+  }).catch(function(e){toast(errMsg(e),1);if($('ebOk'))$('ebOk').disabled=false});
+}
+$('ebBtn').onclick=ebAnalyser;
 
 /* ============ Réglages ============ */
 var PFIELDS=[['Annee','Année de suivi','annee'],['Talon','Talon électrique (MWh / jour)','talon'],['BaseDJU','Base DJU chauffage (°C)','baseDJU'],['SeuilDJF','Seuil DJF rafraîchissement (°C)','seuilDJF'],

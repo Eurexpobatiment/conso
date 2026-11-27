@@ -69,3 +69,9 @@ Reste au script : météo Météo-France (clé), DJU historiques, Conso_Site, do
 Firebase `conso-api` (Paris), clés dans Secret Manager. Météo dans `ConsoMeteo/{année}`, fusionnée par l'appli avec celle
 du classeur (Firebase l'emporte) ; saisie manuelle d'un jour dans `ConsoMeteo`. Repli automatique sur les scripts Google
 tant que la fonction n'est pas déployée.
+
+## Salons d'après le Planning EBMS (28 nov. 2026)
+`ebms-salons.js` (même fichier dans le dépôt `equipe`, garder les deux copies identiques). En temps normal, les salons sont
+proposés dans l'appli Équipe après chaque import du Planning EBMS. En secours : **Réglages › Planning EBMS** lit directement
+un ou plusieurs exports Excel « Planning réservations » et propose les salons à créer et les changements de dates
+(rien n'est écrit sans validation ; le planning de l'appli Équipe n'est pas modifié).
