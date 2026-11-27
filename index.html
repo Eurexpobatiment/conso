@@ -335,6 +335,8 @@ body.ro #pSalon .form .cap{display:none}
 <div id="pvPdfMsg"></div>
 <div class="kpis" id="pvKpis"></div>
 <div class="card"><h2>Production journalière</h2><div id="pvChart"></div></div>
+<div class="card" id="pvCompCard" style="display:none"><h2>Comparaison avec <span id="pvCompLbl"></span></h2><div id="pvComp"></div></div>
+<div class="card"><h2>Cumul <span id="pvAnneeLbl"></span></h2><div id="pvAnneeChart"></div><div class="tablewrap" id="pvAnnee"></div></div>
 <div class="card"><h2>Indisponibilités (Agregio)</h2><div id="pvIndispo"></div>
 <details style="margin-top:8px"><summary class="small">Ajouter une indisponibilité</summary>
 <div class="form" style="margin-top:8px">
@@ -356,8 +358,6 @@ body.ro #pSalon .form .cap{display:none}
 <div class="card"><h2>Détail par jour <span class="muted small">(kWh, modifiable)</span></h2><div class="tablewrap" id="pvJours"></div>
 <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" id="pvBtnJours">Enregistrer les jours</button></div>
 </div>
-<div class="card" id="pvCompCard" style="display:none"><h2>Comparaison avec <span id="pvCompLbl"></span></h2><div id="pvComp"></div></div>
-<div class="card"><h2>Cumul <span id="pvAnneeLbl"></span></h2><div id="pvAnneeChart"></div><div class="tablewrap" id="pvAnnee"></div></div>
 <div class="card"><details><summary><b>Import des relevés</b> <span class="muted small">Postes PTR1-4 · Enspire · Agregio</span></summary>
 <p class="muted small">Coller un JSON (Claude in Chrome le prépare en relevant les portails) : {"inj":[["2026-10-01",1234]],"parking":[["2026-10-01",456]],"mois":{"mois":"2026-10","h43":1500,"commentaire":"…"},"indispo":[{"debut":"05/10/2026 13:00","fin":"05/10/2026 16:30","type":"Prix spot négatif (PSN)","source":"Agregio"}]}. Les jours et indisponibilités déjà présents sont mis à jour, pas dupliqués.</p>
 <textarea id="pvImport" rows="5" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea>

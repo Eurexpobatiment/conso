@@ -941,19 +941,6 @@
       title: 'PV parkings autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
     if (R.jH43) h += img_(colonnes({ labels: jl, series: [{ name: 'PV hall 4.3 (kWh)', color: CH.vertClair, values: R.jours.map(function (j) { return Math.round(j.h43 || 0); }) }],
       title: 'PV hall 4.3 autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
-    h += '<h2 class="brk">Indisponibilités (Agregio)</h2>';
-    if (!R.ind.length) h += '<p class="muted">Aucune indisponibilité relevée sur ' + pvSur_(R) + '.</p>';
-    else {
-      h += '<table><tr><th class="l">Début</th><th class="l">Fin</th><th>Durée</th><th class="l">Type</th><th class="l">Source</th></tr>';
-      R.ind.forEach(function (x) {
-        h += '<tr><td class="l">' + pvEsc_(x.debut) + '</td><td class="l">' + pvEsc_(x.fin) + '</td><td>' + pvHM_(x.h) +
-          '</td><td class="l">' + pvEsc_(x.type) + '</td><td class="l">' + pvEsc_(x.source) + '</td></tr>';
-      });
-      h += '<tr class="tot"><td class="l" colspan="2">Total sur ' + pvSur_(R) + '</td><td>' + pvHM_(R.hInd) + '</td><td colspan="2"></td></tr></table>';
-      h += '<p class="muted">Les rampes de montée/descente des groupes A et B ne sont pas comptées par Agregio.</p>';
-    }
-    if (R.comm) h += '<h2>Commentaire</h2><p>' + pvEsc_(R.comm).replace(/\n/g, '<br>') + '</p>';
-    h += pvSiteHtml_(R, S, E);
     var C = pvComparer_(R, R.prec);
     if (C) {
       h += '<h2>Comparaison avec ' + C.mois + ' ' + (C.an - 1) + '</h2>';
@@ -971,6 +958,19 @@
     });
     h += '<tr class="tot"><td class="l">Total</td><td>' + pvMWh_(T.inj) + '</td><td>' + pvMWh_(T.park) + '</td><td>' + pvMWh_(T.h43) +
       '</td><td>' + pvMWh_(T.auto) + '</td><td>' + pvHM_(T.h) + '</td></tr></table>';
+    h += '<h2 class="brk">Indisponibilités (Agregio)</h2>';
+    if (!R.ind.length) h += '<p class="muted">Aucune indisponibilité relevée sur ' + pvSur_(R) + '.</p>';
+    else {
+      h += '<table><tr><th class="l">Début</th><th class="l">Fin</th><th>Durée</th><th class="l">Type</th><th class="l">Source</th></tr>';
+      R.ind.forEach(function (x) {
+        h += '<tr><td class="l">' + pvEsc_(x.debut) + '</td><td class="l">' + pvEsc_(x.fin) + '</td><td>' + pvHM_(x.h) +
+          '</td><td class="l">' + pvEsc_(x.type) + '</td><td class="l">' + pvEsc_(x.source) + '</td></tr>';
+      });
+      h += '<tr class="tot"><td class="l" colspan="2">Total sur ' + pvSur_(R) + '</td><td>' + pvHM_(R.hInd) + '</td><td colspan="2"></td></tr></table>';
+      h += '<p class="muted">Les rampes de montée/descente des groupes A et B ne sont pas comptées par Agregio.</p>';
+    }
+    if (R.comm) h += '<h2>Commentaire</h2><p>' + pvEsc_(R.comm).replace(/\n/g, '<br>') + '</p>';
+    h += pvSiteHtml_(R, S, E);
     h += '<h2 class="brk">Détail par jour</h2><table><tr><th class="l">Jour</th><th>Injection (kWh)</th><th>PV parkings (kWh)</th><th>PV hall 4.3 (kWh)</th><th>Indisponibilité</th></tr>';
     var js = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
     R.jours.forEach(function (j) {
