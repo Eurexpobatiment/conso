@@ -793,6 +793,18 @@
           { name: 'PV autoconsommé', color: CH.vert, values: S.jours.map(function (j) { return j.pv || 0; }) }],
         title: 'Consommation élec du site par jour (MWh) — • jour d\'évènement', ytitle: 'MWh / jour', w: 1000, h: 320 }), 680);
       if (S.jE < R.nbJ) h += '<div class="note">Consommation du site : ' + (R.nbJ - S.jE) + ' jour(s) sans relevé dans Conso_Site.</div>';
+      if (S.jG) {
+        if (E) {
+          var ga = { g: 0, n: 0 }, gb = { g: 0, n: 0 };
+          S.jours.forEach(function (j) { if (j.g === null) return; var x = E.jours[j.d] ? ga : gb; x.g += j.g; x.n++; });
+          if (ga.n && gb.n) h += '<div class="syn"><p>Gaz consommé en moyenne <b>' + pvFr_(ga.g / ga.n, 2) + ' MWh/jour</b> les jours d\'évènement (' + ga.n + ' j) contre <b>' +
+            pvFr_(gb.g / gb.n, 2) + ' MWh/jour</b> les autres jours (' + gb.n + ' j).</p></div>';
+        }
+        h += img_(colonnes({ labels: S.jours.map(function (j, i) { return pvJl_(R, j, i) + (E && E.jours[j.d] ? '•' : ''); }),
+          series: [{ name: 'Gaz (GRDF)', color: CH.orange, values: S.jours.map(function (j) { return j.g || 0; }) }],
+          title: 'Consommation de gaz du site par jour (MWh) — • jour d\'évènement', ytitle: 'MWh / jour', w: 1000, h: 300 }), 680);
+        if (S.jG < R.nbJ) h += '<div class="note">Gaz du site : ' + (R.nbJ - S.jG) + ' jour(s) sans relevé dans Conso_Site.</div>';
+      }
     }
     h += '<h2>Évènements ' + pvDu_(R) + '</h2>';
     if (!E || !E.liste.length) h += '<p class="muted">Aucun évènement sur ' + pvSur_(R) + '.</p>';
