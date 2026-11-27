@@ -902,7 +902,7 @@
       if (i) s += '<line x1="' + x0 + '" x2="' + x0 + '" y1="10" y2="' + (H - 10) + '" stroke="' + th.line + '"/>';
       s += '<text x="' + xc + '" y="22" text-anchor="middle" font-size="14" font-weight="bold" fill="' + th.titre + '">' + e_(it.t) + '</text>';
       var d = (it.cur !== null && it.prev > 0) ? (it.cur - it.prev) / it.prev * 100 : null;
-      s += d === null ? '<text x="' + xc + '" y="42" text-anchor="middle" font-size="12" fill="' + th.muted + '">' + e_(it.cur === null ? 'non relevé' : it.partiel ? 'non comparable (relevés ' + (C.an - 1) + ' incomplets)' : 'pas de relevé en ' + (C.an - 1)) + '</text>'
+      s += d === null ? '<text x="' + xc + '" y="42" text-anchor="middle" font-size="12" fill="' + th.muted + '">' + e_(it.cur === null ? 'non relevé' : it.prev === 0 ? 'aucune production en ' + (C.an - 1) : it.partiel ? 'non comparable (relevés ' + (C.an - 1) + ' incomplets)' : 'pas de relevé en ' + (C.an - 1)) + '</text>'
         : '<text x="' + xc + '" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="' + (d >= 0 ? CH.vert : CH.corail) + '">' + (d >= 0 ? '+' : '−') + pvFr_(Math.abs(d), Math.abs(d) < 10 ? 1 : 0) + ' %</text>';
       [[it.prev, CH.ardoise, C.an - 1, xc - gap / 2 - bwd], [it.cur, it.c, C.an, xc + gap / 2]].forEach(function (b) {
         var v = b[0], hh = v > 0 ? Math.max(2, v / max * hmax) : 0, bx = b[3];
