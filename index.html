@@ -157,6 +157,7 @@ details.tg[open] summary .chev{transform:rotate(90deg)}
 .plan .pl.on{fill:#fff}
 .plan .cap{font-size:12px;color:var(--muted);margin:2px 4px 0}
 .cpt input.prop{font-style:italic;color:var(--muted)}
+#sDate.prop{font-style:italic;color:var(--muted)}
 /* Consultation seule (compte de l'appli Équipe) : consultation et rapports PDF, aucune modification */
 #btnRo{display:none}
 body.ro #btnRo{display:inline-flex}
@@ -1040,8 +1041,13 @@ function consoOf(L,r){
 function renderSaisie(){
   updUndo();
   var s=salonById(S.salonId); if(!s||!S.data)return;
-  $('sDate').value=(S.phase==='av'?s.dateAvant:s.dateApres)||'';
+  var dRel=(S.phase==='av'?s.dateAvant:s.dateApres)||'';
+  $('sDate').value=dRel||today();
+  $('sDate').classList.toggle('prop',!dRel);
+  $('sDate').title=dRel?'':'Date du jour : enregistrée à la première saisie d’index';
   renderSum(s);
+  var fini=salonFini(s);
+  if(S.phase==='av'&&fini)$('sSum').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1;background:var(--warn-soft);color:var(--warn)" class="small">⚠️ Salon terminé ('+fini+') : les index <b>avant</b> ne devraient plus être modifiés.</div>');
   var flt=$('sFilter').value, groups=[], idx={};
   lignesSaisie().forEach(function(L){if(!(L.tgbt in idx)){idx[L.tgbt]=groups.length;groups.push({tgbt:L.tgbt,lines:[]})}groups[idx[L.tgbt]].lines.push(L)});
   var open=S.open||{};
@@ -1095,6 +1101,9 @@ $('sBody').addEventListener('change',function(e){
   var L=lignesSaisie().filter(function(x){return x.id===inp.dataset.l})[0], i=+inp.dataset.i;
   var v=parseNum(inp.value);
   if(isNaN(v)){toast('Valeur non reconnue : '+inp.value,1);inp.focus();return}
+  var anc=((S.data.releves[L.id]||{})[S.phase]||[])[i]; if(anc==null)anc='';
+  if(S.phase==='av'&&v!==anc&&!okAvantFini(salonById(S.salonId))){inp.value=anc===''?'':String(anc).replace('.',',');return}
+  var phaseVide=phaseSansIndex();
   inp.value=v===''?'':String(v).replace('.',',');
   pushUndo(L,i);
   var cur=S.data.releves[L.id]||{av:['','','','',''],ap:['','','','','']};
@@ -1104,7 +1113,7 @@ $('sBody').addEventListener('change',function(e){
   inp.classList.remove('prop');
   S.data.releves[L.id]=cur;
   saveLine(L,cur);
-  autoDateReleve(v);
+  autoDateReleve(v,phaseVide);
 });
 /* Bouton « = Inchangé » (phase Après) : les index après vides reprennent l'index avant */
 $('sBody').addEventListener('click',function(e){
@@ -1122,11 +1131,22 @@ $('sBody').addEventListener('click',function(e){
   toast('Index inchangé : '+L.ligne);
 });
 /* Date du relevé : date du jour par défaut, posée à la première saisie d'index de la phase */
-function autoDateReleve(v){
+/* pas encore d'index dans la phase affichée (une date posée d'avance est alors remplacée par celle du jour) */
+function phaseSansIndex(){var rs=(S.data&&S.data.releves)||{};
+  return !Object.keys(rs).some(function(k){return (rs[k][S.phase]||[]).some(function(x){return x!==''&&x!=null})})}
+/* salon terminé : fin (ou début) passée, ou relevé après déjà fait → libellé, sinon '' */
+function salonFini(s){if(!s)return '';var f=s.fin||s.debut, t=today();
+  if(f&&f<t)return 'fin le '+dfr(f); if(s.dateApres&&s.dateApres<=t)return 'relevé après du '+dfr(s.dateApres); return ''}
+/* alerte quand on touche un index avant d'un salon terminé (une seule confirmation par salon et par session) */
+function okAvantFini(s){var f=salonFini(s); if(!f)return true;
+  S.okAvant=S.okAvant||{}; if(S.okAvant[s.id||S.salonId])return true;
+  if(!confirm('⚠️ « '+(s.salon||'')+' » est terminé ('+f+').\n\nTu modifies un index AVANT : la conso du salon va changer.\n\nContinuer ?')){toast('Index avant non modifié',1);return false}
+  S.okAvant[s.id||S.salonId]=true; return true}
+function autoDateReleve(v,phaseVide){
   if(v===''||v==null)return;
   var s=salonById(S.salonId); if(!s)return;
-  if(S.phase==='av'?s.dateAvant:s.dateApres)return;
-  var d=today(), sid=S.salonId;
+  var d=today(), sid=S.salonId, cur=S.phase==='av'?s.dateAvant:s.dateApres;
+  if(cur&&!(phaseVide&&cur!==d))return;
   if(S.phase==='av')s.dateAvant=d; else s.dateApres=d;
   $('sDate').value=d;
   run('setDatesReleve',sid,s.dateAvant||'',s.dateApres||'').then(function(r){replaceSalon(r);toast('Date du relevé : '+dfr(d))}).catch(function(e){toast(errMsg(e),1)});
