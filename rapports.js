@@ -82,6 +82,8 @@
       '.rp p{margin:1.5mm 0;line-height:1.38}.rp b{color:#1E293B}' +
       '.rp ul{margin:1mm 0 1mm 5mm;padding:0 0 0 4mm}.rp li{margin:1.4mm 0;line-height:1.38}' +
       '.rp table{border-collapse:collapse;width:100%;margin:2mm 0}' +
+      // l'appli met « white-space:nowrap » sur toutes ses cellules : sans ceci, les tableaux larges et le pied de page débordent à droite et sont coupés dans le PDF
+      '.rp th,.rp td{white-space:normal}' +
       '.rp th{background:' + CH.fonce + ';color:#fff;font-weight:bold;font-size:8.5pt;padding:4px 6px;text-align:right}' +
       '.rp th.l,.rp td.l{text-align:left}' +
       '.rp td{border-bottom:1px solid ' + CH.ligne + ';padding:3.5px 6px;font-size:8.5pt;text-align:right}' +
