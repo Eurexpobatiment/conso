@@ -266,67 +266,10 @@
     return s + '</svg>';
   }
 
-  /* ================= plan des halls (repris du script) ================= */
-  var PLAN_HALLS_ = {
-    'Hall 4.3': [[541, 60], [678, 60], [678, 194], [541, 194]], 'Hall 4.2 A': [[470, 194], [541, 194], [541, 341], [470, 341]],
-    'Hall 4.2 B': [[541, 194], [677, 194], [677, 341], [541, 341]], 'Hall 4.2 C': [[677, 194], [747, 194], [747, 341], [677, 341]],
-    'Hall 4.1': [[541, 341], [677, 341], [677, 585], [541, 585]], 'Hall 3.2': [[260, 240], [413, 393], [316, 490], [218, 390], [162, 336]],
-    'Hall 3.1': [[413, 393], [492, 472], [492, 530], [424, 598], [316, 490]], 'Hall 2.3B': [[146, 428], [210, 493], [174, 529], [110, 464]],
-    'Hall 2.3A': [[110, 464], [174, 529], [113, 590], [48, 526]], 'Hall 2.2': [[210, 493], [306, 588], [208, 686], [113, 590]],
-    'Hall 2.1 A': [[374, 554], [473, 653], [376, 750], [260, 634], [306, 588], [322, 605]], 'Hall 2.1 B': [[260, 634], [407, 782], [355, 834], [208, 686]],
-    'Hall 2.1 C': [[205, 684], [352, 831], [302, 880], [156, 734]], 'Hall 1': [[451, 738], [540, 828], [434, 934], [344, 844]],
-    'Hall 5.2': [[951, 240], [1056, 346], [906, 496], [800, 390]], 'Hall 5.1': [[800, 391], [905, 495], [852, 547], [800, 600], [797, 600], [727, 530], [727, 465]],
-    'Hall 6.3C': [[1075, 425], [1179, 529], [1122, 586], [1018, 482]], 'Hall 6.3B': [[1018, 482], [1122, 586], [1074, 634], [970, 530]],
-    'Hall 6.3A': [[970, 530], [1074, 634], [1004, 704], [900, 600]], 'Hall 6.2A': [[900, 600], [1004, 704], [872, 836], [768, 732]],
-    'Hall 6.2B': [[850, 550], [900, 600], [796, 704], [746, 654]], 'Hall 6.1': [[768, 732], [872, 836], [769, 939], [665, 835]],
-    'Hall 7B': [[1106, 682], [1188, 764], [1098, 854], [1016, 772]], 'Hall 7A': [[1016, 772], [1098, 854], [1007, 945], [925, 863]],
-    'Galerie 7': [[926, 786], [962, 822], [927, 857], [891, 821]], 'Galerie 4': [[586, 585], [630, 585], [630, 685], [586, 685]],
-    'Galerie 2': [[455, 660], [535, 660], [535, 738], [455, 738]], 'Galerie 6': [[680, 688], [748, 688], [748, 738], [680, 738]],
-    'PDL': [[535, 685], [680, 685], [680, 770], [535, 770]], 'Acceuil': [[540, 770], [690, 770], [690, 830], [650, 850], [650, 885], [570, 885], [570, 850], [540, 830]]
-  };
+  /* ================= plan des halls : même plan que la fiche salon (plan-r0.js, fond AutoCAD) ================= */
   function planSvg_(sel, halls) {
     var surf = {}; (halls || []).forEach(function (h) { surf[h.hall] = h.surface; });
-    var S = { on: '#0c4a33', off: '#dfe9e3', txtOn: '#ffffff', txtOff: '#0c4a33', bord: '#0c4a33', fond: '#ffffff', gris: '#8a8a8a' };
-    function pts(p) { return p.map(function (q) { return q.join(','); }).join(' '); }
-    function area(p) { var a = 0; for (var i = 0; i < p.length; i++) { var j = (i + 1) % p.length; a += p[i][0] * p[j][1] - p[j][0] * p[i][1]; } return Math.abs(a / 2); }
-    function cen(p) { var a = 0, x = 0, y = 0; for (var i = 0; i < p.length; i++) { var j = (i + 1) % p.length, c = p[i][0] * p[j][1] - p[j][0] * p[i][1]; a += c; x += (p[i][0] + p[j][0]) * c; y += (p[i][1] + p[j][1]) * c; } a /= 2; return [x / (6 * a), y / (6 * a)]; }
-    function span(p, y) { var xs = []; for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); } xs.sort(function (m, n) { return m - n; }); return xs.length > 1 ? xs[xs.length - 1] - xs[0] : 0; }
-    function nbr(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
-    function nom(k) { if (k === 'Acceuil') return 'ACCUEIL'; if (k === 'PDL') return 'PLACE DES LUMIÈRES'; return k.replace(/^Hall /, 'HALL ').replace(/^Galerie /, 'GALERIE ').toUpperCase(); }
-    var keys = Object.keys(PLAN_HALLS_);
-    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1288 985" ' + FONT + '><rect x="0" y="0" width="1288" height="985" rx="16" fill="' + S.fond + '"/>';
-    [[[388, 256], [470, 256], [470, 284], [408, 284]], [[747, 256], [836, 256], [816, 284], [747, 284]],
-      [[1062, 450], [1093, 422], [1140, 470], [1110, 500]], [[1082, 630], [1130, 582], [1145, 597], [1097, 645]]]
-      .forEach(function (p) { s += '<polygon points="' + pts(p) + '" fill="' + S.gris + '"/>'; });
-    var b1 = '', b2 = '', f = '', d = '', lab = '';
-    keys.forEach(function (k) {
-      var p = pts(PLAN_HALLS_[k]);
-      b1 += '<polygon points="' + p + '" fill="' + S.bord + '" stroke="' + S.bord + '" stroke-width="9" stroke-linejoin="miter"/>';
-      b2 += '<polygon points="' + p + '" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="miter"/>';
-    });
-    keys.forEach(function (k) {
-      var P = PLAN_HALLS_[k], p = pts(P), on = !!sel[k], c = cen(P), a = area(P), col = on ? S.on : S.off;
-      f += '<polygon points="' + p + '" fill="' + col + '" stroke="' + col + '" stroke-width="2.5"/>';
-      d += '<polygon points="' + p + '" fill="none" stroke="' + (on ? 'rgba(255,255,255,.55)' : 'rgba(12,74,51,.35)') + '" stroke-width="1.2" stroke-dasharray="6 5"/>';
-      var gal = /^(Galerie|PDL|Acceuil)/.test(k);
-      var fs = gal ? (a > 9000 ? 13 : 10) : (a > 20000 ? 24 : (a > 12000 ? 20 : (a > 7000 ? 16 : 12)));
-      var tc = on ? S.txtOn : S.txtOff, t = nom(k);
-      if (k === 'PDL') t = 'PLACE DES';
-      var lw = span(P, c[1]);
-      if (!gal && lw < 0.62 * fs * t.length) t = t.replace('HALL ', '');
-      fs = Math.max(9, Math.min(fs, Math.floor(lw * 0.9 / (0.62 * t.length))));
-      lab += '<text x="' + c[0].toFixed(0) + '" y="' + (c[1] + fs * 0.35 - (surf[k] ? fs * 0.35 : 0)).toFixed(0) + '" text-anchor="middle" font-size="' + fs + '" font-weight="' + (gal ? '700' : '600') + '" fill="' + tc + '">' + e_(t) + (k === 'PDL' ? '<tspan x="' + c[0].toFixed(0) + '" dy="' + (fs * 1.1).toFixed(0) + '">LUMIÈRES</tspan>' : '') + '</text>';
-      if (surf[k] && a > 2500) lab += '<text x="' + c[0].toFixed(0) + '" y="' + (c[1] + fs * 0.95 + (k === 'PDL' ? fs * 1.1 : 0)).toFixed(0) + '" text-anchor="middle" font-size="' + Math.max(9, Math.round(fs * 0.6)) + '" fill="' + tc + '">' + nbr(surf[k]) + ' m²</text>';
-    });
-    s += b1 + b2 + f + d + lab;
-    function ent(ax, ay, rot, tx, ty, txt, anc) {
-      s += '<polygon points="-10,-7 10,-7 0,7" fill="' + S.bord + '" transform="translate(' + ax + ',' + ay + ') rotate(' + rot + ')"/>';
-      txt.split('|').forEach(function (l, i) { s += '<text x="' + tx + '" y="' + (ty + i * 17) + '" text-anchor="' + (anc || 'middle') + '" font-size="15" font-weight="700" fill="' + S.bord + '">' + l + '</text>'; });
-    }
-    ent(609, 44, 0, 609, 26, 'ENTRÉE SAINT-EXUPÉRY'); ent(609, 904, 180, 609, 935, 'ENTRÉE PRINCIPALE');
-    ent(98, 434, -45, 58, 405, 'ENTRÉE|CONFLUENCE'); ent(1195, 530, 90, 1215, 520, 'ENTRÉE|PAUL|BOCUSE', 'start');
-    ent(212, 820, -135, 180, 840, 'ENTRÉE|HALL 2.1'); ent(972, 940, 135, 940, 955, 'ENTRÉE|HALL 7');
-    return s + '</svg>';
+    return window.planR0Svg ? window.planR0Svg(sel || {}, surf) : '';
   }
 
   /* ================= rapport salon ================= */
