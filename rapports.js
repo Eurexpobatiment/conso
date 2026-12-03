@@ -343,27 +343,25 @@
       if (isN_(R.extMoy)) C.temp.push('Écart moyen intérieur / extérieur : ' + fr_(t.moy - R.extMoy) + ' °C.');
       if (isN_(t.pctConfort)) {
         var pcC = t.pctConfort;
-        var cote = (t.pctFroid >= 0.1 && t.pctFroid >= t.pctChaud) ? ' Les écarts sont surtout <b>côté froid</b> (' + pc_(t.pctFroid) + ' des valeurs sous ' + fr_(lo) + ' °C).'
-          : t.pctChaud >= 0.1 ? ' Les écarts sont surtout <b>côté chaud</b> (' + pc_(t.pctChaud) + ' des valeurs au-dessus de ' + fr_(hi) + ' °C).' : '';
-        C.temp.push(pc_(pcC) + ' des valeurs dans la plage de confort ' + fr_(lo) + ' – ' + fr_(hi) + ' °C : <b>' +
-          (pcC >= 0.8 ? 'confort bien tenu' : pcC >= 0.5 ? 'confort partiellement tenu' : 'confort insuffisant') + '</b>.' + cote);
+        var cote = (t.pctFroid >= 0.1 && t.pctFroid >= t.pctChaud) ? ' Les autres valeurs sont pour l\'essentiel sous ' + fr_(lo) + ' °C (' + pc_(t.pctFroid) + ').'
+          : t.pctChaud >= 0.1 ? ' Les autres valeurs sont pour l\'essentiel au-dessus de ' + fr_(hi) + ' °C (' + pc_(t.pctChaud) + ').' : '';
+        C.temp.push('<b>' + pc_(pcC) + '</b> des valeurs relevées dans la plage de référence ' + fr_(lo) + ' – ' + fr_(hi) + ' °C.' + cote);
       }
       if (t.halls && t.halls.length > 1) {
         var hs = t.halls.slice().sort(function (a, b) { return a.moy - b.moy; }), fro = hs[0], ch = hs[hs.length - 1];
-        if (ch.moy - fro.moy >= 1.5) C.temp.push('Écart entre halls : ' + h_(fro.hall) + ' le plus froid (' + fr_(fro.moy) + ' °C), ' + h_(ch.hall) + ' le plus chaud (' + fr_(ch.moy) + ' °C), soit ' + fr_(ch.moy - fro.moy) + ' °C d\'écart.');
+        if (ch.moy - fro.moy >= 1.5) C.temp.push('Moyennes par hall de ' + fr_(fro.moy) + ' °C (' + h_(fro.hall) + ') à ' + fr_(ch.moy) + ' °C (' + h_(ch.hall) + '), soit ' + fr_(ch.moy - fro.moy) + ' °C d\'écart.');
         else C.temp.push('Températures homogènes entre les halls (écart des moyennes : ' + fr_(ch.moy - fro.moy) + ' °C).');
       }
       var aSurv = (t.halls || []).filter(function (x) { return isN_(x.pctConfort) && x.pctConfort < 0.6; });
       aSurv.sort(function (a, b) { return a.pctConfort - b.pctConfort; });
       var nSurv = aSurv.length; aSurv = aSurv.slice(0, 6);
-      if (nSurv) C.temp.push((nSurv > 6 ? nSurv + ' halls sous 60 % des valeurs dans la plage ; les plus en écart : ' : 'Halls à surveiller (moins de 60 % des valeurs dans la plage) : ') + aSurv.map(function (x) { return h_(x.hall) + ' (' + pc_(x.pctConfort) + ')'; }).join(', ') + '.');
+      if (nSurv) C.temp.push((nSurv > 6 ? nSurv + ' halls ont moins de 60 % des valeurs dans la plage de référence, dont : ' : 'Halls avec moins de 60 % des valeurs dans la plage de référence : ') + aSurv.map(function (x) { return h_(x.hall) + ' (' + pc_(x.pctConfort) + ')'; }).join(', ') + '.');
       if (isN_(lo) && t.jours && t.jours.length >= 2 && t.jours[0].moy < lo && t.jours.slice(1).some(function (x) { return x.moy >= lo; }))
-        C.temp.push('Le premier jour est sous la plage de confort (' + fr_(t.jours[0].moy) + ' °C) : relance du chauffage probablement trop tardive.');
+        C.temp.push('Premier jour sous la plage de référence (' + fr_(t.jours[0].moy) + ' °C en moyenne), le temps de la mise en température des halls.');
       if (R.corr !== null) {
-        if (R.corr >= 0.7) C.temp.push('Les températures intérieures suivent nettement l\'extérieur (corrélation ' + fr_(R.corr, 2) + ') : les halls compensent mal les variations météo (régulation, portes ouvertes, déperditions).');
+        if (R.corr >= 0.7) C.temp.push('Les températures intérieures suivent l\'évolution de la température extérieure (corrélation ' + fr_(R.corr, 2) + ').');
         else if (R.corr <= 0.3) C.temp.push('Températures intérieures peu liées à l\'extérieur (corrélation ' + fr_(R.corr, 2) + ') : la régulation compense bien la météo.');
       }
-      if (s.confort === 'NON') C.temp.push('Salon noté « Confort : NON » : la plage de confort est indiquée comme simple repère.');
     } else if (t.sansHalls) C.temp.push('Aucun hall coché pour ce salon.');
     else C.temp.push('Aucun relevé de température pour les halls de ce salon sur la période.');
     // ---- Consommations
@@ -423,15 +421,9 @@
       (t.nVal ? ', T halls moyenne ' + fr_(t.moy) + ' °C' : '') + (o.cvcGaz > 0 ? ', CVC + gaz ' + fr_(o.cvcGaz) + ' MWh' : '') + '.');
     var norme = connu ? 'consommation dans la norme' : 'consommation sans point de comparaison';
     if (isN_(pc)) {
-      if (etat === 1 && t.pctChaud >= 0.2) C.synthese.push('<b>Surchauffe probable</b> : consommation élevée et halls souvent au-dessus de la plage de confort → abaisser les consignes ou réduire les plages de fonctionnement.');
-      else if (etat === 1 && pc < 0.5) C.synthese.push('<b>Consommation élevée sans atteindre le confort</b> : rechercher des déperditions (portes de quai ouvertes, montage) ou un défaut des installations CVC.');
-      else if (etat === 1) C.synthese.push('<b>Confort tenu mais consommation supérieure à l\'habitude</b> : marge d\'optimisation sur les consignes et les horaires de relance.');
-      else if (etat === -1 && pc >= 0.8) C.synthese.push('<b>Bon compromis</b> : confort tenu avec une consommation inférieure à l\'habitude.');
-      else if (etat === -1 && t.pctFroid >= 0.2) C.synthese.push('<b>Consommation basse mais halls souvent trop froids</b> : chauffage relancé trop tard ou insuffisant.');
-      else if (pc >= 0.8) C.synthese.push('<b>Situation satisfaisante</b> : confort bien tenu, ' + norme + '.');
-      else if (pc < 0.5) C.synthese.push('<b>Confort insuffisant</b> (' + pc_(pc) + ' des valeurs dans la plage), ' + norme + ' : vérifier consignes et horaires.');
-      else C.synthese.push('Confort partiellement tenu (' + pc_(pc) + ' des valeurs dans la plage), ' + (etat === 1 ? 'consommation élevée' : etat === -1 ? 'consommation basse' : norme) + '.');
-    } else if (etat) C.synthese.push('Consommation CVC + gaz <b>' + (etat === 1 ? 'supérieure' : 'inférieure') + '</b> à l\'habitude (pas de relevé de température pour juger du confort).');
+      var cons = etat === 1 ? 'Consommation CVC + gaz <b>supérieure à l\'habitude</b>' : etat === -1 ? 'Consommation CVC + gaz <b>inférieure à l\'habitude</b>' : norme.charAt(0).toUpperCase() + norme.slice(1);
+      C.synthese.push(cons + ', ' + pc_(pc) + ' des températures relevées dans la plage de référence.');
+    } else if (etat) C.synthese.push('Consommation CVC + gaz <b>' + (etat === 1 ? 'supérieure' : 'inférieure') + '</b> à l\'habitude.');
     // ---- Fiabilité
     if (!o.lignesSaisies) C.qualite.push('Aucun index TGBT saisi.');
     if (o.lignesIncompletes) C.qualite.push(o.lignesIncompletes + ' ligne(s) TGBT incomplète(s) (index avant ou après manquant).');
@@ -463,8 +455,8 @@
       { name: 'Halls mini', color: CH.vertClair, values: rows.map(function (j) { return j.int ? r1_(j.int.min) : null; }) },
       { name: 'Halls maxi', color: CH.corail, values: rows.map(function (j) { return j.int ? r1_(j.int.max) : null; }) },
       { name: 'Extérieur moyenne', color: CH.orange, values: rows.map(function (j) { return j.ext ? r1_(j.ext.tmoy) : null; }) }];
-    if (bornes) sr.push({ name: 'Confort mini', color: CH.ardoise, dash: true, values: rows.map(function () { return lo; }) },
-      { name: 'Confort maxi', color: CH.ardoise, dash: true, values: rows.map(function () { return hi; }) });
+    if (bornes) sr.push({ name: 'Plage de référence mini', color: CH.ardoise, dash: true, values: rows.map(function () { return lo; }) },
+      { name: 'Plage de référence maxi', color: CH.ardoise, dash: true, values: rows.map(function () { return hi; }) });
     return courbes({ labels: lab, series: sr, title: 'Températures journalières (°C)', w: 760, h: 340 });
   }
   function chartSite_(R) {
@@ -483,15 +475,12 @@
   }
   function chartComp_(R) {
     if (R.comp.length < 2) return '';
-    var col = function (x) { return x.ici ? CH.fonce : x.confort === 'OUI' ? CH.vertClair : x.confort === 'NON' ? CH.orange : CH.ardoise; };
-    var vus = {}; R.comp.forEach(function (x) { if (!x.ici) vus[x.confort === 'OUI' ? 0 : x.confort === 'NON' ? 1 : 2] = 1; });
-    var leg = [['Autres salons · confort OUI', CH.vertClair], ['Autres salons · confort NON', CH.orange], ['Autres salons · confort non renseigné', CH.ardoise]]
-      .filter(function (l, k) { return vus[k]; }).map(function (l) { return { name: l[0], color: l[1] }; }).concat([{ name: 'Ce salon', color: CH.fonce }]);
+    var col = function (x) { return x.ici ? CH.fonce : CH.vertClair; };
+    var leg = [{ name: 'Autres salons', color: CH.vertClair }, { name: 'Ce salon', color: CH.fonce }];
     return barresH({ title: 'kWh/m²/DJU (CVC + gaz) — salons ' + R.s.debut.slice(0, 4), legend: leg, w: 760,
       rows: R.comp.map(function (x) {
         var n = x.salon.length > 26 ? x.salon.slice(0, 25) + '…' : x.salon;
-        var lib = x.confort === 'OUI' ? 'confort oui' : x.confort === 'NON' ? 'confort non' : 'confort ?';
-        return { t: n + ' (' + dcourt_(x.debut) + ') · ' + lib, v: r1_(x.v, 3), c: col(x), gras: x.ici };
+        return { t: n + ' (' + dcourt_(x.debut) + ')', v: r1_(x.v, 3), c: col(x), gras: x.ici };
       }) });
   }
 
@@ -569,7 +558,7 @@
     var nH = s.halls ? s.halls.split(/\s*,\s*/).filter(String).length : 0;
     var cover = chCouverture_('Rapport énergétique', s.salon, [periode, (nH > 6 ? nH + ' halls' : 'Halls : ' + hallsTxt) + ' · ' + u_(o.surfaceLouee, 0, 'm²') + ' loués']);
     var h = '<h1>' + h_(s.salon) + '</h1>';
-    h += '<div class="sub">' + periode + ' · ' + u_(o.surfaceLouee, 0, 'm²') + ' · Confort : ' + h_(s.confort || '—') + '</div>';
+    h += '<div class="sub">' + periode + ' · ' + u_(o.surfaceLouee, 0, 'm²') + '</div>';
     h += '<div class="muted" style="margin-top:-3mm;margin-bottom:3mm">Halls : ' + h_(hallsTxt) + '</div>';
     var sel = {}; (s.halls || '').split(/\s*,\s*/).filter(String).forEach(function (x) { sel[x] = 1; });
     if (Object.keys(sel).length) h += '<h2>Plan des halls utilisés</h2>' + img_(planSvg_(sel, halls), 660);
@@ -577,7 +566,7 @@
     h += '<h2>Chiffres clés</h2>' + chTuiles_([
       [u_(R.extMoy, 1, '°C'), 'T extérieure moyenne'],
       [t.nVal ? u_(t.moy, 1, '°C') : '—', 'T moyenne des halls'],
-      [pc_(t.pctConfort), 'Valeurs dans la plage de confort'],
+      [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
       [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
       [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' des ' + fr_(s.gazSite) + ' MWh du site)' : 'Gaz (GRDF)'],
@@ -594,7 +583,7 @@
         t.halls.map(function (x) {
           return '<tr><td class="l">' + h_(x.hall) + '</td><td><b>' + fr_(x.moy) + '</b></td><td>' + fr_(x.min) + '</td><td>' + fr_(x.max) +
             '</td><td>' + pc_(x.pctConfort) + '</td><td>' + x.n + '</td></tr>';
-        }).join('') + '</table><div class="muted">Températures en °C' + (isN_(t.seuilBas) && isN_(t.seuilHaut) ? ', plage de confort ' + fr_(t.seuilBas) + ' – ' + fr_(t.seuilHaut) + ' °C' : '') + '.</div>';
+        }).join('') + '</table><div class="muted">Températures en °C' + (isN_(t.seuilBas) && isN_(t.seuilHaut) ? ', plage de référence ' + fr_(t.seuilBas) + ' – ' + fr_(t.seuilHaut) + ' °C' : '') + '.</div>';
     }
     h += '<h2>Consommations</h2>' + ul(C.conso);
     if (isN_(s.gazPart) && (s.simultanes || []).length) {
