@@ -243,7 +243,7 @@
       var m = (a + b) / 2;
       if (f >= 0.04) s += '<text x="' + (cx + r * 0.65 * Math.cos(m)).toFixed(1) + '" y="' + (cy + r * 0.65 * Math.sin(m) + 5).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">' + Math.round(f * 100) + ' %</text>';
       var ly = cy - o.parts.length * 13 + i * 26 + 8;
-      s += '<rect x="440" y="' + (ly - 11) + '" width="14" height="14" rx="2" fill="' + p[2] + '"/><text x="462" y="' + ly + '" font-size="13" fill="#334155">' + e_(p[0]) + ' · ' + fr_(p[1], 1) + ' MWh</text>';
+      s += '<rect x="440" y="' + (ly - 11) + '" width="14" height="14" rx="2" fill="' + p[2] + '"/><text x="462" y="' + ly + '" font-size="13" fill="#334155">' + e_(p[0]) + ' · ' + fr_(p[1], o.dec === undefined ? 1 : o.dec) + ' ' + (o.unite || 'MWh') + '</text>';
       a = b;
     });
     return s + '</svg>';
@@ -550,8 +550,53 @@
     return h;
   }
 
-  function rapportHtml_(R, halls) {
+  /* ---- Bilan carbone (énergie + déchets) ---- */
+  function tco_(v) { return isN_(v) ? fr_(v, Math.abs(v) >= 10 ? 1 : 2) + ' t CO₂e' : '—'; }
+  function carbonePhrase_(B) {
+    if (!B || !B.ok) return '';
+    return 'Bilan carbone estimé à <b>' + tco_(B.total) + '</b>' + (isN_(B.kgM2) ? ' (' + fr_(B.kgM2, 2) + ' kg CO₂e par m² loué)' : '') +
+      (B.dechets.length ? ', dont ' + pc_(B.totalDechets / B.total) + ' liés aux ' + fr_(B.tonnes, 1) + ' t de déchets.' : ' (énergie seule, déchets non renseignés).');
+  }
+  function carboneHtml_(R) {
+    var B = R.carbone, P = R.P, h = '<h2>Bilan carbone</h2>';
+    if (!B || !B.ok) return h + '<p class="muted">Ni consommation ni quantité de déchets renseignée pour ce salon.</p>';
+    h += chTuiles_([
+      [tco_(B.total), 'Émissions totales estimées'],
+      [tco_(B.energie), 'Énergie (électricité + gaz)'],
+      [B.dechets.length ? tco_(B.totalDechets) : '—', 'Déchets' + (B.dechets.length ? '' : ' (non renseignés)')],
+      [isN_(B.kgM2) ? fr_(B.kgM2, 2) + ' kg' : '—', 'CO₂e par m² loué'],
+      [B.tonnes > 0 ? fr_(B.tonnes, 2) + ' t' : '—', 'Déchets collectés'],
+      [isN_(B.kgDechetsM2) ? fr_(B.kgDechetsM2, 2) + ' kg' : '—', 'Déchets par m² loué'],
+      [isN_(B.tJour) ? tco_(B.tJour) : '—', 'Émissions par jour'],
+      [B.dechets.length ? pc_(B.totalDechets / B.total) : '—', 'Part des déchets']
+    ], 4);
+    var L = B.postes.concat(B.dechets);
+    h += '<table><tr><th class="l">Poste</th><th>Quantité</th><th>Facteur d\'émission</th><th>t CO₂e</th><th>Part</th></tr>' +
+      L.map(function (x) {
+        return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + fr_(x.qte, 2) + ' ' + x.unite + '</td><td>' + fr_(x.fe, x.fe < 1 ? 4 : 0) + ' ' + x.ufe + '</td><td><b>' + fr_(x.t, 2) + '</b></td><td>' + pc_(x.t / B.total) + '</td></tr>';
+      }).join('') +
+      '<tr class="tot"><td class="l">Total</td><td>' + (B.tonnes > 0 ? fr_(B.tonnes, 2) + ' t de déchets' : '') + '</td><td></td><td>' + fr_(B.total, 2) + '</td><td>100 %</td></tr></table>';
+    var cols = [CH.fonce, CH.corail, CH.vert, CH.orange, CH.vertClair, CH.ardoise, '#B45309', '#0EA5E9', '#A855F7', '#84CC16'];
+    var parts = L.filter(function (x) { return x.t > 0; }).map(function (x, i) { return [x.lib, r1_(x.t, 2), cols[i % cols.length]]; });
+    if (parts.length > 1) h += img_(camembert({ parts: parts, title: 'Répartition des émissions (t CO₂e)', unite: 't CO₂e', dec: 2, w: 760, h: Math.max(300, 80 + parts.length * 28) }));
+    if (B.dechets.length) {
+      h += '<h3 style="margin:4mm 0 2mm;color:#004C46;font-size:12pt">Déchets de l\'évènement</h3><table><tr><th class="l">Flux</th><th>Tonnes</th><th>Part du tonnage</th><th>kg par m² loué</th></tr>' +
+        B.dechets.map(function (x) {
+          return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + fr_(x.qte, 2) + '</td><td>' + pc_(x.qte / B.tonnes) + '</td><td>' + (R.o.surfaceLouee > 0 ? fr_(x.qte * 1000 / R.o.surfaceLouee, 2) : '—') + '</td></tr>';
+        }).join('') + '</table>';
+    }
+    var srcs = B.dechets.filter(function (x) { return x.src; }).map(function (x) { return h_(x.lib) + ' : ' + h_(x.src); });
+    h += '<div class="muted">Estimation des émissions liées à l\'énergie consommée pendant le salon et au traitement des déchets collectés. ' +
+      'Électricité : ' + (B.elecSrc ? 'consommation des ' + h_(B.elecSrc) : 'non renseignée') + ', facteur ' + fr_(P.carboneElec, 4) + ' kg CO₂e/kWh (mix moyen France, ADEME). ' +
+      'Gaz : part du salon, facteur ' + fr_(P.carboneGaz, 4) + ' kg CO₂e/kWh PCS (ADEME). ' +
+      (B.dechets.length ? 'Déchets : tonnages du bilan du prestataire, facteurs de fin de vie ADEME (' + srcs.join(' ; ') + '). ' : '') +
+      'Hors transport des visiteurs et des exposants, montage des stands et restauration.</div>';
+    return h;
+  }
+
+  function rapportHtml_(R, halls, chap) {
     var s = R.s, o = R.o, t = R.t, C = R.comm, P = R.P;
+    var on = function (k) { return !chap || chap[k] !== false; };
     var ul = function (a) { return a.length ? '<ul>' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : ''; };
     var hallsTxt = s.halls ? s.halls.split(/\s*,\s*/).join(', ') : '—';
     var periode = 'Du ' + dfr_(s.debut) + ' au ' + dfr_(s.fin) + ' (' + o.jours + ' jour' + (o.jours > 1 ? 's' : '') + ')';
@@ -561,9 +606,9 @@
     h += '<div class="sub">' + periode + ' · ' + u_(o.surfaceLouee, 0, 'm²') + '</div>';
     h += '<div class="muted" style="margin-top:-3mm;margin-bottom:3mm">Halls : ' + h_(hallsTxt) + '</div>';
     var sel = {}; (s.halls || '').split(/\s*,\s*/).filter(String).forEach(function (x) { sel[x] = 1; });
-    if (Object.keys(sel).length) h += '<h2>Plan des halls utilisés</h2>' + img_(planSvg_(sel, halls), 660);
-    h += '<h2>Synthèse</h2><div class="syn">' + ul(C.synthese) + '</div>';
-    h += '<h2>Chiffres clés</h2>' + chTuiles_([
+    if (on('plan') && Object.keys(sel).length) h += '<h2>Plan des halls utilisés</h2>' + img_(planSvg_(sel, halls), 660);
+    if (on('synthese')) h += '<h2>Synthèse</h2><div class="syn">' + ul(C.synthese) + '</div>';
+    if (on('chiffres')) h += '<h2>Chiffres clés</h2>' + chTuiles_([
       [u_(R.extMoy, 1, '°C'), 'T extérieure moyenne'],
       [t.nVal ? u_(t.moy, 1, '°C') : '—', 'T moyenne des halls'],
       [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
@@ -576,16 +621,31 @@
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')]
     ], 4);
-    h += '<h2>Conditions extérieures</h2>' + ul(C.meteo);
-    h += '<h2>Températures dans les halls</h2>' + ul(C.temp) + img_(chartTemp_(R));
-    if (t.halls && t.halls.length) {
+    if (on('meteo')) h += '<h2>Conditions extérieures</h2>' + ul(C.meteo);
+    if (on('temp')) h += '<h2>Températures dans les halls</h2>' + ul(C.temp) + img_(chartTemp_(R));
+    if (on('temp') && t.halls && t.halls.length) {
       h += '<table><tr><th class="l">Hall</th><th>Moyenne</th><th>Mini</th><th>Maxi</th><th>Dans la plage</th><th>Valeurs</th></tr>' +
         t.halls.map(function (x) {
           return '<tr><td class="l">' + h_(x.hall) + '</td><td><b>' + fr_(x.moy) + '</b></td><td>' + fr_(x.min) + '</td><td>' + fr_(x.max) +
             '</td><td>' + pc_(x.pctConfort) + '</td><td>' + x.n + '</td></tr>';
         }).join('') + '</table><div class="muted">Températures en °C' + (isN_(t.seuilBas) && isN_(t.seuilHaut) ? ', plage de référence ' + fr_(t.seuilBas) + ' – ' + fr_(t.seuilHaut) + ' °C' : '') + '.</div>';
     }
-    h += '<h2>Consommations</h2>' + ul(C.conso);
+    if (on('conso')) h += consoHtml_(R);
+    if (on('perf')) h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R));
+    if (on('editions') && R.editions && R.editions.length) h += rsHtml_(s, R.editions);
+    if (on('carbone')) h += carboneHtml_(R);
+    if (on('jours')) h += joursHtml_(R);
+    if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
+    h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
+      ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
+      (isN_(s.gazPart) ? ', réparti au prorata des surfaces louées entre les évènements présents le même jour' : '') + '. ' +
+      'Températures : relevés Dalkia des halls loués. Interprétation calculée automatiquement à partir des données : à confirmer par l\'exploitant.');
+    return { cover: cover, body: h };
+  }
+  function consoHtml_(R) {
+    var s = R.s, o = R.o, C = R.comm;
+    var ul = function (a) { return a.length ? '<ul>' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : ''; };
+    var h = '<h2>Consommations</h2>' + ul(C.conso);
     if (isN_(s.gazPart) && (s.simultanes || []).length) {
       var lg = [{ salon: s.salon, debut: s.debut, fin: s.fin, surface: o.surfaceLouee, jours: o.jours, ici: true }].concat(s.simultanes);
       h += '<table><tr><th class="l">Évènements en même temps</th><th class="l">Dates</th><th>Jours en commun</th><th>Surface louée (m²)</th></tr>' +
@@ -608,8 +668,10 @@
         '</td><td>' + fr_(sum('ecl'), 2) + '</td><td>' + fr_(sum('autres'), 2) + '</td></tr></table>' +
         '<div class="muted">MWh, d\'après les index TGBT saisis. Le gaz n\'est pas réparti par hall.</div>';
     }
-    h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R));
-    if (R.editions && R.editions.length) h += rsHtml_(s, R.editions);
+    return h;
+  }
+  function joursHtml_(R) {
+    var s = R.s, h = '';
     h += '<h2>Détail jour par jour</h2><table><tr><th class="l">Jour</th><th>T ext. mini</th><th>T ext. maxi</th><th>T ext. moy.</th><th>DJU</th>' +
       '<th>T halls moy.</th><th>T halls mini</th><th>T halls maxi</th><th>Élec site (MWh)</th><th>Gaz site (MWh)</th>' + (isN_(s.gazPart) ? '<th>Gaz part du salon (MWh)</th>' : '') + '</tr>' +
       R.jours.map(function (j) {
@@ -618,15 +680,10 @@
           '</td><td><b>' + u_(i.moy) + '</b></td><td>' + u_(i.min) + '</td><td>' + u_(i.max) +
           '</td><td>' + u_(st.e, 2) + '</td><td>' + u_(st.g, 2) + '</td>' + (isN_(s.gazPart) ? '<td><b>' + u_((s.gazJours || {})[j.date], 2) + '</b></td>' : '') + '</tr>';
       }).join('') + '</table>';
-    if (C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
-    h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
-      ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
-      (isN_(s.gazPart) ? ', réparti au prorata des surfaces louées entre les évènements présents le même jour' : '') + '. ' +
-      'Températures : relevés Dalkia des halls loués. Interprétation calculée automatiquement à partir des données : à confirmer par l\'exploitant.');
-    return { cover: cover, body: h };
+    return h;
   }
 
-  function rapportSalon(salonId) {
+  function rapportSalon(salonId, chap) {
     return FB.prets().then(lireCharte).then(function () {
       var D = FB.D, X = M.tousCalcules(D), tous = X.tous;
       var s = tous.filter(function (x) { return x.id === String(salonId); })[0];
@@ -636,8 +693,10 @@
       var R = rapportDonnees_(s, tous, X.P, X.meteo, D);
       R.comm = rapportInterpretation_(R);
       try { R.editions = rsEditions_(s, tous); } catch (e) { R.editions = []; console.warn(e); }
-      if (R.editions.length) { var p = rsPhrase_(s, R.editions[0]); if (p) R.comm.synthese.push(p); }
-      var doc = rapportHtml_(R, X.halls);
+      if (R.editions.length && (!chap || chap.editions !== false)) { var p = rsPhrase_(s, R.editions[0]); if (p) R.comm.synthese.push(p); }
+      try { R.carbone = M.bilanCarbone(s, X.P); } catch (e) { R.carbone = null; console.warn(e); }
+      if (!chap || chap.carbone !== false) { var pc = carbonePhrase_(R.carbone); if (pc) R.comm.synthese.push(pc); }
+      var doc = rapportHtml_(R, X.halls, chap);
       var nom = ('Rapport ' + s.salon + ' ' + s.debut).replace(/[\\\/:*?"<>|]+/g, '-') + '.pdf';
       return fairePdf(doc, nom);
     });
@@ -1116,7 +1175,7 @@
   /* ================= branchement sur l'interface ================= */
   window.CONSO_EXT = {
     exportResumeCsv: exportCsv,
-    rapportSalonPdf: function (id, mode) { return mode === 'drive' ? FB.script('rapportSalonPdf', [id, mode]) : rapportSalon(id); },
+    rapportSalonPdf: function (id, mode, chap) { return mode === 'drive' ? FB.script('rapportSalonPdf', [id, mode]) : rapportSalon(id, chap); },
     pvRapportPdf: function (mois, mode) { return mode === 'drive' ? FB.script('pvRapportPdf', [mois, mode]) : rapportPV(mois); },
     pvRapportPdfPer: function (R) { return rapportPVPer(R); },
     chEtatCharte: etatCharte,

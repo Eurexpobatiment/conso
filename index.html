@@ -137,6 +137,9 @@ details.tg[open] summary .chev{transform:rotate(90deg)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
 .hrow{display:grid;grid-template-columns:1fr 92px;gap:6px}
+.cbrow{display:grid;grid-template-columns:minmax(140px,1.2fr) 80px minmax(140px,2fr) auto;gap:6px;margin-bottom:6px}
+@media(max-width:600px){.cbrow{grid-template-columns:1fr 80px auto}.cbrow [data-cs]{grid-column:1/-1;order:3}}
+.chaps{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0}.chaps label{display:flex;gap:5px;align-items:center;font-size:13px;cursor:pointer}
 .tbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);gap:2px;margin:8px 0 4px}
 .tbar i{display:block;height:100%}
 .tleg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text-2)}
@@ -282,6 +285,17 @@ body.ro #pSalon .form .cap{display:none}
       <h2>Paramètres de calcul</h2>
       <div class="form" id="pForm"></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="btnSaveParams">Enregistrer les paramètres</button></div>
+    </div>
+    <div class="card">
+      <h2>Bilan carbone</h2>
+      <div class="small muted" style="margin-bottom:8px">Facteurs d'émission utilisés dans la fiche salon et le rapport. Valeurs par défaut : ADEME, Base Carbone / Base Empreinte.</div>
+      <div class="form">
+        <div><label class="f">Électricité (kg CO₂e / kWh)</label><input inputmode="decimal" id="cbElec"></div>
+        <div><label class="f">Gaz (kg CO₂e / kWh PCS)</label><input inputmode="decimal" id="cbGaz"></div>
+      </div>
+      <h2 style="margin-top:14px">Flux de déchets <span class="muted" style="font-weight:400">(kg CO₂e / tonne)</span></h2>
+      <div id="cbFlux"></div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="cbAdd">＋ Flux</button><button class="btn" id="cbDefaut">Valeurs par défaut</button><span class="spacer"></span><button class="btn primary" id="cbSave">Enregistrer</button></div>
     </div>
     <div class="card">
       <h2>Surfaces des halls (m²)</h2>
@@ -491,6 +505,7 @@ window.chargerOngletEau = function(){
     <div class="card" id="psCompCard" style="display:none"><h2 id="psCompTitre">Comparaison avec l'édition précédente</h2><div id="psComp"></div></div>
     <div class="card" id="psTgbtCard"><h2>Consommations par TGBT / hall</h2><div id="psTgbt"></div></div>
     <div class="card" id="psTempCard"><h2>Températures des halls</h2><div id="psTemp"></div></div>
+    <div class="card" id="psCarbCard"><h2>Bilan carbone</h2><div id="psCarb"></div></div>
     <div class="card">
       <h2>Informations</h2>
       <div class="form">
@@ -507,6 +522,7 @@ window.chargerOngletEau = function(){
         <div><label class="f">DJU forcés <span class="muted">(vide = calculés)</span></label><input inputmode="decimal" id="fDJU"></div>
         <div><label class="f">Élec avec montage (MWh)</label><input inputmode="decimal" id="fElecMontage"></div>
         <div><label class="f">Jours montage inclus</label><input inputmode="decimal" id="fJoursMontage"></div>
+        <div class="wide"><label class="f">Déchets de l'évènement (tonnes, d'après le bilan du prestataire) · <span id="fDechetsTot"></span></label><div class="form" id="fDechets"></div></div>
         <div class="wide"><label class="f">Notes</label><textarea id="fNotes" rows="2"></textarea></div>
       </div>
       <div class="row" style="margin-top:12px"><button class="btn danger" id="btnDelSalon">Supprimer</button><span class="spacer"></span><button class="btn primary" id="btnSaveSalon">Enregistrer</button></div>
@@ -830,6 +846,7 @@ function openSalon(id){
   $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fConfort').value=s.confort;
   $('fSurface').value=v2s(s.surface); $('fGaz').value=v2s(s.gazSite!==undefined?s.gazSite:s.gaz); $('fElecParc').value=v2s(s.elecParc); $('fPV').value=v2s(s.pv);
   $('fDJU').value=v2s(s.djuForces); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
+  renderDechetsForm(s);
   selHalls={}; (s.halls||'').split(/\s*,\s*/).filter(String).forEach(function(h){selHalls[h]=1});
   renderHallChips();
   $('btnDelSalon').style.display=id?'':'none'; $('btnGoSaisie').style.display=id?'':'none'; $('btnRapport').style.display=id?'':'none'; $('psRapport').innerHTML='';
@@ -852,9 +869,10 @@ $('fHalls').addEventListener('click',function(e){var c=e.target.closest('.chip')
 $('fPlan').addEventListener('click',function(e){var p=e.target.closest('[data-h]');if(!p)return;var h=p.getAttribute('data-h');if(selHalls[h])delete selHalls[h];else selHalls[h]=1;renderHallChips()});
 function renderSalonRes(s){
   var o=s.ind;
-  if(!o){$('psResCard').style.display='none';$('psTgbtCard').style.display='none';$('psTempCard').style.display='none';$('psBanner').innerHTML='';return}
-  $('psResCard').style.display='';$('psTgbtCard').style.display='';$('psTempCard').style.display='';
+  if(!o){$('psResCard').style.display='none';$('psTgbtCard').style.display='none';$('psTempCard').style.display='none';$('psCarbCard').style.display='none';$('psBanner').innerHTML='';return}
+  $('psResCard').style.display='';$('psTgbtCard').style.display='';$('psTempCard').style.display='';$('psCarbCard').style.display='';
   renderTemp(s);
+  try{renderCarbone(s)}catch(e){console.warn(e);$('psCarb').innerHTML=''}
   var R=[['Élec halls',fmt(o.elec)+' MWh'],['CVC',fmt(o.cvc)+' MWh'],['Force motrice',fmt(o.fm)+' MWh'],['Éclairage',fmt(o.ecl)+' MWh'],['Autres',fmt(o.autres)+' MWh'],
     ['Élec + gaz',fmt(o.elecGaz)+' MWh'],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],[(s.gazPart!==''&&s.gazPart!==undefined?'Gaz (part de l\'évènement, '+Math.round(s.gazPart*100)+' % du site)':'Gaz'),fmt(s.gaz)+' MWh'+(s.gazPart!==''&&s.gazPart!==undefined?' <span class="muted" style="font-weight:400">sur '+fmt(s.gazSite)+'</span>':'')],['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
     ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour',fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['kWh / m² / DJU (CVC + gaz)',fmt(o.kwhM2DJU,3)],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh':fmt(o.prevision)],
@@ -891,7 +909,38 @@ function formSalon(){
   return {id:s.id,salon:$('fSalon').value.trim(),debut:$('fDebut').value,fin:$('fFin').value,confort:$('fConfort').value,
     halls:B.halls.filter(function(h){return selHalls[h.hall]}).map(function(h){return h.hall}).join(', '),
     surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
-    dateAvant:s.dateAvant||'',dateApres:s.dateApres||'',fige:s.fige||'NON',fElec:v0(s.fElec),fCVC:v0(s.fCVC),fFM:v0(s.fFM),fECL:v0(s.fECL),notes:$('fNotes').value};
+    dateAvant:s.dateAvant||'',dateApres:s.dateApres||'',fige:s.fige||'NON',fElec:v0(s.fElec),fCVC:v0(s.fCVC),fFM:v0(s.fFM),fECL:v0(s.fECL),notes:$('fNotes').value,dechets:formDechets(s)};
+}
+/* ===== Déchets et bilan carbone (fiche salon) ===== */
+function fluxDechets(){return (B.params&&B.params.dechetsFlux)||[]}
+function renderDechetsForm(s){
+  var q=(s&&s.dechets&&typeof s.dechets==='object')?s.dechets:{};
+  $('fDechets').innerHTML=fluxDechets().map(function(f){return '<div><label class="f">'+esc(f.nom)+'</label><input inputmode="decimal" data-dech="'+esc(f.id)+'" value="'+v2s(q[f.id])+'" placeholder="t"></div>'}).join('')||'<div class="muted">Aucun flux de déchets : Réglages › Bilan carbone.</div>';
+  majDechetsTot();
+}
+function majDechetsTot(){
+  var t=0;[].forEach.call($('fDechets').querySelectorAll('[data-dech]'),function(el){var v=parseNum(el.value);if(isNum(v))t+=v});
+  $('fDechetsTot').textContent=t>0?fmt(t,2)+' t au total':'non renseignés';
+}
+$('fDechets').addEventListener('input',majDechetsTot);
+function formDechets(s){
+  var o={},anc=(s&&s.dechets&&typeof s.dechets==='object')?s.dechets:{},vus={};
+  [].forEach.call($('fDechets').querySelectorAll('[data-dech]'),function(el){vus[el.dataset.dech]=1;var v=parseNum(el.value);if(isNum(v)&&v>0)o[el.dataset.dech]=v});
+  Object.keys(anc).forEach(function(k){if(!vus[k])o[k]=anc[k]}); // flux retiré des réglages : quantité gardée
+  return o;
+}
+function renderCarbone(s){
+  var C=M.bilanCarbone(s,B.params);
+  if(!C.ok){$('psCarb').innerHTML='<div class="empty">Ni consommation ni déchets renseignés.</div>';return}
+  var tco=function(v){return fmt(v,v>=10?1:2)+' t CO₂e'};
+  var R=[['Total',tco(C.total)],['Énergie',tco(C.energie)],['Déchets',C.dechets.length?tco(C.totalDechets):'non renseignés'],
+    ['Par m² loué',isNum(C.kgM2)?fmt(C.kgM2,2)+' kg CO₂e':'—'],['Par jour',isNum(C.tJour)?tco(C.tJour):'—'],['Déchets',C.tonnes>0?fmt(C.tonnes,2)+' t'+(isNum(C.kgDechetsM2)?' · '+fmt(C.kgDechetsM2,2)+' kg/m²':''):'—']];
+  var L=C.postes.concat(C.dechets);
+  $('psCarb').innerHTML='<div class="res">'+R.map(function(r){return '<div><div class="l">'+r[0]+'</div><div class="v">'+r[1]+'</div></div>'}).join('')+'</div>'+
+    '<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Poste</th><th>Quantité</th><th>Facteur</th><th>t CO₂e</th><th>Part</th></tr></thead><tbody>'+
+    L.map(function(x){return '<tr><td style="text-align:left">'+esc(x.lib)+'</td><td>'+fmt(x.qte,2)+' '+x.unite+'</td><td>'+fmt(x.fe,x.fe<1?4:0)+' '+x.ufe+'</td><td><b>'+fmt(x.t,2)+'</b></td><td>'+(C.total>0?Math.round(x.t/C.total*100)+' %':'—')+'</td></tr>'}).join('')+
+    '</tbody></table></div><div style="color:var(--muted);font-size:12px;margin-top:6px">Facteurs ADEME (Base Empreinte), modifiables dans Réglages › Bilan carbone.'+
+    (C.inconnus.length?' '+C.inconnus.length+' flux de déchets saisi(s) absent(s) des réglages, non compté(s).':'')+'</div>';
 }
 function v0(v){return v==null?'':v}
 function saveSalonObj(d){
@@ -1265,6 +1314,7 @@ function renderReglages(){
       (['69029001','69299001'].indexOf(p.meteoStation)<0?'<option selected>'+esc(p.meteoStation)+'</option>':'')+'</select></div>'+
     '<div class="wide"><label class="f">Clé API Météo-France '+(p.meteoCleOk?'<span class="badge good">enregistrée</span>':'<span class="badge bad">absente</span>')+' — laisser vide pour ne pas la changer</label><input type="password" data-k="MeteoCle" autocomplete="off" placeholder="portail-api.meteofrance.fr › Mes API › Données climatologiques › API Key"></div>';
   $('hForm').innerHTML=B.halls.map(hallRow).join('');
+  renderCarboneReglages(p);
   renderTempReglages();
 }
 function hallRow(h){return '<div class="hrow"><input value="'+esc(h.hall)+'" data-hn placeholder="Nom du hall"><input inputmode="decimal" value="'+v2s(h.surface)+'" data-hs placeholder="m²"></div>'}
@@ -1274,25 +1324,55 @@ $('btnSaveParams').onclick=function(){
   $('pForm').querySelectorAll('[data-k]').forEach(function(el){var k=el.dataset.k,v=el.value;if(el.tagName==='INPUT'&&k!=='MeteoCle'){v=parseNum(v);if(!isNum(v)){return}}o[k]=v});
   run('saveParams',o).then(function(b){B=b;renderAll();toast('Paramètres enregistrés')}).catch(function(e){toast(errMsg(e),1)});
 };
+function cbRow(f){return '<div class="cbrow" data-id="'+esc(f.id)+'"><input value="'+esc(f.nom)+'" data-cn placeholder="Nom du flux"><input inputmode="decimal" value="'+v2s(f.fe)+'" data-cf placeholder="kg/t"><input value="'+esc(f.src||'')+'" data-cs placeholder="Source du facteur"><button type="button" class="btn sm" data-cx title="Retirer">✕</button></div>'}
+function renderCarboneReglages(p){
+  $('cbElec').value=v2s(p.carboneElec); $('cbGaz').value=v2s(p.carboneGaz);
+  $('cbFlux').innerHTML=(p.dechetsFlux||[]).map(cbRow).join('');
+}
+$('cbFlux').addEventListener('click',function(e){var b=e.target.closest('[data-cx]');if(b)b.closest('.cbrow').remove()});
+$('cbAdd').onclick=function(){var d=document.createElement('div');d.innerHTML=cbRow({id:'f'+Date.now().toString(36),nom:'',fe:'',src:''});$('cbFlux').appendChild(d.firstChild)};
+$('cbDefaut').onclick=function(){
+  if(!confirm('Remettre les facteurs ADEME par défaut (électricité, gaz et flux de déchets) ? Pense à enregistrer ensuite.'))return;
+  renderCarboneReglages({carboneElec:0.0519,carboneGaz:0.2154,dechetsFlux:M.DECHETS_DEFAUT});
+};
+$('cbSave').onclick=function(){
+  var e=parseNum($('cbElec').value),g=parseNum($('cbGaz').value);
+  if(!isNum(e)||!isNum(g)){toast('Facteurs électricité et gaz : nombres attendus',1);return}
+  var fl=[].map.call($('cbFlux').querySelectorAll('.cbrow'),function(r){return {id:r.dataset.id,nom:r.querySelector('[data-cn]').value.trim(),fe:parseNum(r.querySelector('[data-cf]').value),src:r.querySelector('[data-cs]').value.trim()}})
+    .filter(function(f){return f.nom});
+  if(fl.some(function(f){return !isNum(f.fe)})){toast('Chaque flux de déchets doit avoir un facteur (kg CO₂e / t)',1);return}
+  run('saveParams',{CarboneElec:e,CarboneGaz:g,DechetsFlux:fl}).then(function(b){B=b;renderAll();toast('Bilan carbone enregistré')}).catch(function(x){toast(errMsg(x),1)});
+};
 $('btnSaveHalls').onclick=function(){
   var list=[].map.call($('hForm').querySelectorAll('.hrow'),function(r){return {hall:r.querySelector('[data-hn]').value.trim(),surface:parseNum(r.querySelector('[data-hs]').value)}}).filter(function(h){return h.hall});
   run('saveHalls',list).then(function(b){B=b;renderAll();toast('Surfaces enregistrées')}).catch(function(e){toast(errMsg(e),1)});
 };
 $('btnRapport').onclick=function(){
   if(!editSalon||!editSalon.id)return;
-  $('psRapport').innerHTML='<div class="banner info">Rapport PDF : '
+  var ch=chapitresChoisis();
+  $('psRapport').innerHTML='<div class="banner info"><b>Chapitres du rapport</b> <a href="#" id="rpTous">tous</a> · <a href="#" id="rpAucun">aucun</a><div class="chaps" id="rpChaps">'
+    +CHAPITRES.map(function(c){return '<label><input type="checkbox" value="'+c[0]+'"'+(ch[c[0]]!==false?' checked':'')+'> '+esc(c[1])+'</label>'}).join('')+'</div>'
     +'<button type="button" class="btn sm" id="rpDl">Enregistrer sur l\'ordinateur…</button> '
-    +'<button type="button" class="btn sm" id="rpDrive">Enregistrer dans Drive (ancien script)</button> '
+    +'<button type="button" class="btn sm" id="rpDrive">Enregistrer dans Drive (ancien script, sans choix des chapitres)</button> '
     +'<button type="button" class="btn sm" id="rpNo">Annuler</button></div>';
   $('rpNo').onclick=function(){$('psRapport').innerHTML=''};
+  var coche=function(v){[].forEach.call($('rpChaps').querySelectorAll('input'),function(i){i.checked=v})};
+  $('rpTous').onclick=function(e){e.preventDefault();coche(true)}; $('rpAucun').onclick=function(e){e.preventDefault();coche(false)};
   $('rpDl').onclick=function(){genRapport_('fichier')};
   $('rpDrive').onclick=function(){genRapport_('drive')};
 };
+var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['meteo','Conditions extérieures'],['temp','Températures dans les halls'],
+  ['conso','Consommations'],['perf','Performance énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['jours','Détail jour par jour'],['qualite','Fiabilité des données']];
+function chapitresChoisis(){try{var o=JSON.parse(localStorage.getItem('conso_chapitres')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}}
 function genRapport_(mode){
   if(!editSalon||!editSalon.id)return;
+  var chap={};
+  if($('rpChaps'))[].forEach.call($('rpChaps').querySelectorAll('input'),function(i){chap[i.value]=i.checked});
+  if(mode!=='drive'&&!Object.keys(chap).some(function(k){return chap[k]})){toast('Coche au moins un chapitre',1);return}
+  try{localStorage.setItem('conso_chapitres',JSON.stringify(chap))}catch(e){}
   var b=$('btnRapport'); b.disabled=true; b.textContent='Rapport…';
   $('psRapport').innerHTML='<div class="banner info">Génération du rapport PDF en cours (20 à 40 s, sur cet appareil)…</div>';
-  run('rapportSalonPdf',editSalon.id,mode).then(function(r){
+  run('rapportSalonPdf',editSalon.id,mode,chap).then(function(r){
     if(r.url){
       $('psRapport').innerHTML='<div class="banner info">Rapport enregistré dans le dossier Drive « '+esc(r.dossier)+' » : <a href="'+esc(r.url)+'" target="_blank" rel="noopener"><b>ouvrir '+esc(r.nom)+'</b></a></div>';
       window.open(r.url,'_blank');

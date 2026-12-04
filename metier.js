@@ -7,7 +7,7 @@
   'use strict';
   var TZ = 'Europe/Paris';
   var SALON_KEYS = ['id', 'salon', 'debut', 'fin', 'confort', 'halls', 'surface', 'elecParc', 'pv', 'gaz',
-    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes'];
+    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets'];
   var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL'];
   var LIGNE_KEYS = ['id', 'ordre', 'tgbt', 'ligne', 'nb', 'coefs', 'total', 'usage', 'actif'];
 
@@ -68,8 +68,61 @@
       meteoStation: String(p.MeteoStation || '69029001'),
       tempSheetId: String(p.TempSheetId || '').trim(),
       meteoMaj: (function () { var a = String(s.meteoMaj || ''), b = String((D.meteoEtat && D.meteoEtat.maj) || ''); return b > a ? b : a; })(),
-      meteoCleOk: !!s.meteoCleOk
+      meteoCleOk: !!s.meteoCleOk,
+      carboneElec: num_(p.CarboneElec) === '' ? CARBONE_ELEC : num_(p.CarboneElec),
+      carboneGaz: num_(p.CarboneGaz) === '' ? CARBONE_GAZ : num_(p.CarboneGaz),
+      dechetsFlux: fluxDechets_(p.DechetsFlux)
     };
+  }
+  /* ===== Bilan carbone (énergie + déchets) =====
+   * Facteurs par défaut : ADEME, Base Carbone / Base Empreinte (modifiables dans Réglages › Bilan carbone). */
+  var CARBONE_ELEC = 0.0519; // kgCO2e/kWh — électricité, mix moyen France continentale 2024
+  var CARBONE_GAZ = 0.2154;  // kgCO2e/kWh PCS — gaz naturel 2022, mix moyen France continentale
+  var DECHETS_DEFAUT = [
+    { id: 'dib', nom: 'Tout-venant (DIB en mélange)', fe: 87, src: 'Déchets non dangereux en mélange, fin de vie moyenne (Base Carbone v23.9)' },
+    { id: 'bois', nom: 'Bois', fe: 69, src: 'Bois, incinération (Base Carbone v23.9)' },
+    { id: 'carton', nom: 'Carton / papier', fe: 43, src: 'Papier, fin de vie moyenne (Base Carbone v21)' },
+    { id: 'moquette', nom: 'Moquette', fe: 396, src: 'Déchets textiles, incinération (Base Impacts v3.0)' },
+    { id: 'metaux', nom: 'Métaux', fe: 473, src: 'Métaux, fin de vie moyenne (Base Carbone v23)' },
+    { id: 'bio', nom: 'Biodéchets', fe: 140, src: 'Déchets organiques, compostage industriel (Base Carbone v23.5)' },
+    { id: 'dd', nom: 'Déchets dangereux', fe: 844, src: 'Déchets dangereux, incinération (Base Carbone v23.9)' }
+  ];
+  function fluxDechets_(l) {
+    if (!Array.isArray(l) || !l.length) return DECHETS_DEFAUT.map(function (f) { return Object.assign({}, f); });
+    return l.filter(function (f) { return f && f.id && String(f.nom || '').trim(); })
+      .map(function (f) { return { id: String(f.id), nom: String(f.nom).trim(), fe: n0_(f.fe), src: String(f.src || '') }; });
+  }
+  /** Quantités de déchets d'un salon, nettoyées : { idFlux: tonnes } */
+  function dechetsPropres_(v) {
+    var o = {};
+    if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { var n = num_(v[k]); if (n !== '' && n > 0) o[String(k).slice(0, 40)] = n; });
+    return o;
+  }
+  /** Bilan carbone d'un salon calculé (s.ind présent) : électricité des halls (TGBT, sinon élec parc), gaz (part du salon), déchets */
+  function bilanCarbone(s, P) {
+    var o = s.ind || {}, B = { postes: [], dechets: [], elecSrc: '', total: 0, totalDechets: 0, tonnes: 0 };
+    var elec = '', src = '';
+    if (o.lignesSaisies && typeof o.elec === 'number' && o.elec > 0) { elec = o.elec; src = 'halls (TGBT)'; }
+    else if (typeof s.elecParc === 'number' && s.elecParc > 0) { elec = s.elecParc; src = 'parc (Enedis)'; }
+    B.elecSrc = src;
+    if (elec !== '') B.postes.push({ k: 'elec', lib: 'Électricité ' + src, qte: elec, unite: 'MWh', fe: P.carboneElec, ufe: 'kgCO2e/kWh', t: elec * P.carboneElec });
+    if (typeof s.gaz === 'number' && s.gaz > 0) B.postes.push({ k: 'gaz', lib: 'Gaz', qte: s.gaz, unite: 'MWh', fe: P.carboneGaz, ufe: 'kgCO2e/kWh PCS', t: s.gaz * P.carboneGaz });
+    var q = dechetsPropres_(s.dechets), noms = {};
+    (P.dechetsFlux || []).forEach(function (f) {
+      noms[f.id] = 1;
+      if (!q[f.id]) return;
+      var d = { k: 'd_' + f.id, lib: f.nom, qte: q[f.id], unite: 't', fe: f.fe, ufe: 'kgCO2e/t', src: f.src, t: q[f.id] * f.fe / 1000 };
+      B.dechets.push(d); B.tonnes += d.qte; B.totalDechets += d.t;
+    });
+    B.inconnus = Object.keys(q).filter(function (k) { return !noms[k]; });
+    B.energie = B.postes.reduce(function (a, x) { return a + x.t; }, 0);
+    B.total = B.energie + B.totalDechets;
+    B.ok = B.postes.length > 0 || B.dechets.length > 0;
+    var surf = o.surfaceLouee, j = o.jours;
+    B.kgM2 = surf > 0 ? B.total * 1000 / surf : '';
+    B.tJour = j > 0 ? B.total / j : '';
+    B.kgDechetsM2 = surf > 0 && B.tonnes > 0 ? B.tonnes * 1000 / surf : '';
+    return B;
   }
   function readHalls(D) {
     return (D.halls || []).filter(function (h) { return h && String(h.hall || '').trim(); })
@@ -584,6 +637,7 @@
       if (!s.fige) s.fige = 'NON';
     }
     SALON_KEYS.forEach(function (k) {
+      if (k === 'dechets') { var dq = dechetsPropres_(s.dechets); if (Object.keys(dq).length) o.dechets = dq; return; }
       var v = s[k] === undefined || s[k] === null ? '' : s[k];
       if (SALON_NUM.indexOf(k) >= 0) v = num_(v);
       o[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v);
@@ -619,7 +673,7 @@
   root.M = {
     getBootstrap: getBootstrap, getSalonCalcule: getSalonCalcule, getReleves: getReleves,
     preparerSalon: preparerSalon, nettoyerLigne: nettoyerLigne, cfgLigne: cfgLigne, ligneAu: ligneAu, cinq: cinq, num: num_, iso: iso_, maintenant: maintenant,
-    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, mots: mots,
+    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
     /* pour rapports.js : tous les salons calculés (toutes années) et les données de base */
     tousCalcules: function (D) {
       var X = tout(D);
