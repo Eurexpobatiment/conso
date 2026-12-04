@@ -94,7 +94,13 @@
       '.rp .kv{font-size:14pt;font-weight:bold;color:' + CH.fonce + ';line-height:1.1}.rp .kl{font-size:7.8pt;color:' + CH.gris + ';margin-top:1mm;line-height:1.25;white-space:normal}' +
       '.rp .syn{background:' + CH.vertPale + ';border-left:4px solid ' + CH.vert + ';padding:2mm 4mm;margin:2mm 0}' +
       '.rp .note{background:#FFF6E5;border-left:4px solid ' + CH.orange + ';padding:2mm 4mm;margin:2mm 0}' +
-      '.rp .muted{color:' + CH.gris + ';font-size:8pt}.rp .img{text-align:center;margin:2mm 0}.rp .img img{max-width:100%}';
+      '.rp .muted{color:' + CH.gris + ';font-size:8pt}.rp .img{text-align:center;margin:2mm 0}.rp .img img{max-width:100%}' +
+      '.rp .h2n{color:' + CH.vert + ';margin-right:3mm}' +
+      '.rp .toc{margin:8mm 0 0}.rp .toct{font-size:16pt;color:' + CH.fonce + ';font-weight:bold;letter-spacing:-.2pt;padding-bottom:2mm;border-bottom:3px solid ' + CH.vert + ';margin:0 0 2mm}' +
+      '.rp .toce{display:flex;align-items:baseline;padding:2.4mm 0;font-size:10.5pt;border-bottom:1px solid ' + CH.ligne + '}' +
+      '.rp .tocn{width:9mm;flex:none;color:' + CH.vert + ';font-weight:bold}.rp .tocl{flex:none;color:' + CH.texte + '}' +
+      '.rp .tocd{flex:1;border-bottom:1px dotted ' + CH.ardoise + ';margin:0 2.5mm;height:0;position:relative;top:-1mm}' +
+      '.rp .tocp{flex:none;min-width:8mm;text-align:right;font-weight:bold;color:' + CH.fonce + '}';
   }
   /** Page de garde (210 × 297 mm) */
   function chCouverture_(titre, sousTitre, lignes) {
@@ -1050,7 +1056,12 @@
       return attendreImages(zone);
     }).then(function () {
       var cover = zone.querySelector('#rpCover'), body = zone.querySelector('#rpBody');
+      var toc = preparerSommaire(body);
       var pages = paginer(body, zone, (297 - 10 - 12) * MM);
+      if (toc) toc.h2.forEach(function (x, i) { // n° de page de chaque chapitre (page 1 = couverture)
+        var n = 0; pages.some(function (p, k) { if (p.contains(x)) { n = k + 2; return true; } });
+        toc.entrees[i].p = n; toc.entrees[i].el.querySelector('.tocp').textContent = n || '';
+      });
       // fenêtre de rendu assez haute pour une page entière (sinon html2canvas coupe au bas de l'écran)
       var opt = { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: 1400, windowHeight: 1600, scrollX: 0, scrollY: 0 };
       var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
@@ -1060,8 +1071,18 @@
         return pages.reduce(function (p, pg, i) {
           return p.then(function () {
             pages.forEach(function (x) { x.style.display = x === pg ? 'block' : 'none'; });
+            // position des lignes du sommaire sur la page, pour les rendre cliquables dans le PDF
+            var liens = [];
+            if (toc && pg.contains(toc.box)) {
+              var r0 = pg.getBoundingClientRect();
+              toc.entrees.forEach(function (e) {
+                var r = e.el.getBoundingClientRect();
+                if (e.p) liens.push({ y: (r.top - r0.top) / MM, h: r.height / MM, p: e.p });
+              });
+            }
             return window.html2canvas(pg, opt).then(function (c) {
               pdf.addPage();
+              liens.forEach(function (l) { pdf.link(16, 10 + l.y, 182, l.h, { pageNumber: l.p }); });
               pdf.setFillColor(0, 171, 137); pdf.rect(0, 10, 7, 297 - 22, 'F');
               pdf.addImage(c.toDataURL('image/jpeg', 0.88), 'JPEG', 16, 10, 182, c.height / c.width * 182);
               pdf.setFontSize(7); pdf.setTextColor(100, 116, 139);
@@ -1072,13 +1093,32 @@
       }).then(function () { return { nom: nom, b64: pdf.output('datauristring').split(',')[1] }; });
     }).finally(function () { if (zone) zone.remove(); });
   }
+  /** Sommaire : chaque chapitre (h2) est numéroté et commence en haut d'une nouvelle page ;
+   *  le sommaire se place sous le titre du rapport, avant le premier chapitre. Les n° de page sont remplis après la mise en page. */
+  function preparerSommaire(body) {
+    var h2 = [].slice.call(body.children).filter(function (x) { return x.tagName === 'H2'; });
+    if (h2.length < 2) return null;
+    var box = document.createElement('div'); box.className = 'toc';
+    box.innerHTML = '<div class="toct">Sommaire</div>';
+    var entrees = h2.map(function (x, i) {
+      var titre = x.textContent;
+      x.classList.add('brk');
+      x.insertAdjacentHTML('afterbegin', '<span class="h2n">' + (i + 1) + '</span>');
+      var e = document.createElement('div'); e.className = 'toce';
+      e.innerHTML = '<span class="tocn">' + (i + 1) + '</span><span class="tocl">' + h_(titre) + '</span><span class="tocd"></span><span class="tocp"></span>';
+      box.appendChild(e);
+      return { el: e, p: 0 };
+    });
+    body.insertBefore(box, h2[0]);
+    return { box: box, h2: h2, entrees: entrees };
+  }
   /** Répartit le contenu du rapport en pages A4.
    *  - un titre (h1, h2, h3) ne reste jamais seul en bas de page : il part avec ce qui le suit ;
    *  - un court texte d'introduction (liste ou paragraphe sous un titre) suit son graphique ou son tableau sur la page suivante ;
    *  - une note grise (.muted) reste avec le tableau ou le graphique qu'elle explique ;
    *  - tableaux et listes : coupés seulement s'ils sont longs, jamais moins de 3 lignes de chaque côté, en-tête de tableau répété ;
    *    un tableau court ou une liste courte passe en entier sur la page suivante ;
-   *  - « brk » = nouvelle page. */
+   *  - « brk » = nouvelle page (posé sur chaque chapitre par preparerSommaire). */
   function paginer(body, zone, H) {
     var pages = [], cur;
     function nouvelle() {
