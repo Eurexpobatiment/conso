@@ -1377,7 +1377,7 @@ $('btnRapport').onclick=function(){
   $('rpTous').onclick=function(e){e.preventDefault();coche(true)}; $('rpAucun').onclick=function(e){e.preventDefault();coche(false)};
   $('rpDl').onclick=function(){genRapport_('fichier')};
 };
-var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['meteo','Conditions extérieures'],['temp','Températures dans les halls'],
+var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['temp','Confort thermique (conditions extérieures et températures des halls)'],
   ['conso','Consommations'],['jours','Détail jour par jour'],['perf','Performance énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['qualite','Fiabilité des données']];
 function chapitresChoisis(){try{var o=JSON.parse(localStorage.getItem('conso_chapitres')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}}
 function genRapport_(mode){

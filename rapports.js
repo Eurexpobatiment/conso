@@ -649,8 +649,12 @@
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')]
     ], 4);
-    if (on('meteo')) h += '<h2>Conditions extérieures</h2>' + ul(C.meteo);
-    if (on('temp')) h += '<h2>Températures dans les halls</h2>' + ul(C.temp) + img_(chartTemp_(R));
+    // Confort thermique : conditions extérieures puis températures dans les halls
+    if (on('temp')) {
+      h += '<h2>Confort thermique</h2>';
+      if (C.meteo.length) h += '<h3 class="t3">Conditions extérieures</h3>' + ul(C.meteo);
+      h += '<h3 class="t3">Températures dans les halls</h3>' + ul(C.temp) + img_(chartTemp_(R));
+    }
     if (on('temp') && t.halls && t.halls.length) {
       h += '<table><tr><th class="l">Hall</th><th>Moyenne</th><th>Mini</th><th>Maxi</th><th>Dans la plage</th><th>Valeurs</th></tr>' +
         t.halls.map(function (x) {
