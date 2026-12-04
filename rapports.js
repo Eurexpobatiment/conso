@@ -604,7 +604,10 @@
         }).join('') +
         '<tr class="tot"><td class="l">Total</td><td>' + fr_(B.tonnes, 2) + '</td><td>100 %</td><td>' + (surf > 0 ? fr_(B.tonnes * 1000 / surf, 2) : '—') + '</td><td></td><td>' + fr_(B.totalDechets, 2) + '</td></tr></table>';
     }
-    var srcs = B.dechets.filter(function (x) { return x.src; }).map(function (x) { return h_(x.lib) + ' : ' + h_(x.src); });
+    // sources regroupées : une source citée une seule fois, avec les flux qui l'utilisent
+    var parSrc = {}, ordre = [];
+    B.dechets.forEach(function (x) { if (!x.src) return; if (!parSrc[x.src]) { parSrc[x.src] = []; ordre.push(x.src); } parSrc[x.src].push(x.lib); });
+    var srcs = ordre.map(function (k) { return h_(parSrc[k].join(', ')) + ' : ' + h_(k); });
     h += '<div class="muted">Estimation des émissions liées à l\'énergie consommée pendant le salon et au traitement des déchets collectés. ' +
       'Électricité : ' + (B.elecSrc ? 'consommation des ' + h_(B.elecSrc) : 'non renseignée') + ', facteur ' + fr_(P.carboneElec, 4) + ' kg CO₂e/kWh (mix moyen France, ADEME). ' +
       'Gaz : part du salon, facteur ' + fr_(P.carboneGaz, 4) + ' kg CO₂e/kWh PCS (ADEME). ' +
