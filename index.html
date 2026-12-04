@@ -1360,7 +1360,7 @@ $('btnRapport').onclick=function(){
   $('rpDl').onclick=function(){genRapport_('fichier')};
 };
 var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['meteo','Conditions extérieures'],['temp','Températures dans les halls'],
-  ['conso','Consommations'],['perf','Performance énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['jours','Détail jour par jour'],['qualite','Fiabilité des données']];
+  ['conso','Consommations'],['jours','Détail jour par jour'],['perf','Performance énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['qualite','Fiabilité des données']];
 function chapitresChoisis(){try{var o=JSON.parse(localStorage.getItem('conso_chapitres')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}}
 function genRapport_(mode){
   if(!editSalon||!editSalon.id)return;

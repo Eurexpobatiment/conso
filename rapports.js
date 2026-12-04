@@ -630,10 +630,10 @@
         }).join('') + '</table><div class="muted">Températures en °C' + (isN_(t.seuilBas) && isN_(t.seuilHaut) ? ', plage de référence ' + fr_(t.seuilBas) + ' – ' + fr_(t.seuilHaut) + ' °C' : '') + '.</div>';
     }
     if (on('conso')) h += consoHtml_(R);
+    if (on('jours')) h += joursHtml_(R, on('conso'));
     if (on('perf')) h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R));
     if (on('editions') && R.editions && R.editions.length) h += rsHtml_(s, R.editions);
     if (on('carbone')) h += carboneHtml_(R);
-    if (on('jours')) h += joursHtml_(R);
     if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
     h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
       ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
@@ -669,9 +669,9 @@
     }
     return h;
   }
-  function joursHtml_(R) {
+  function joursHtml_(R, sousConso) {
     var s = R.s, h = '';
-    h += '<h2>Détail jour par jour</h2><table><tr><th class="l">Jour</th><th>T ext. mini</th><th>T ext. maxi</th><th>T ext. moy.</th><th>DJU</th>' +
+    h += (sousConso ? '<h3>Détail jour par jour</h3>' : '<h2>Détail jour par jour</h2>') + '<table><tr><th class="l">Jour</th><th>T ext. mini</th><th>T ext. maxi</th><th>T ext. moy.</th><th>DJU</th>' +
       '<th>T halls moy.</th><th>T halls mini</th><th>T halls maxi</th><th>Élec site (MWh)</th><th>Gaz site (MWh)</th>' + (isN_(s.gazPart) ? '<th>Gaz part du salon (MWh)</th>' : '') + '</tr>' +
       R.jours.map(function (j) {
         var e = j.ext || {}, i = j.int || {}, st = j.site || {};
