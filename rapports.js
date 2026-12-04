@@ -647,7 +647,10 @@
       [u_(o.cvcGaz, 1, 'MWh'), 'CVC + gaz'],
       [isN_(o.kwhM2DJU) ? fr_(o.kwhM2DJU, 3) : 'n.s.', 'kWh/m²/DJU (CVC + gaz)'],
       [pc_(o.ecart, true), 'Écart / prévision'],
-      [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')]
+      [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
+      R.carbone && R.carbone.ok
+        ? [tco_(R.carbone.total), 'Bilan carbone estimé' + (isN_(R.carbone.kgM2) ? ' · ' + fr_(R.carbone.kgM2, 2) + ' kg CO₂e / m² loué' : '') + (R.carbone.dechets.length ? '' : ' (énergie seule)')]
+        : ['—', 'Bilan carbone (données manquantes)']
     ], 4);
     // Confort thermique : conditions extérieures puis températures dans les halls
     if (on('temp')) {
