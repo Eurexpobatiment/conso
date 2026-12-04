@@ -1369,19 +1369,11 @@ function genRapport_(mode){
   if(!Object.keys(chap).some(function(k){return chap[k]})){toast('Coche au moins un chapitre',1);return}
   try{localStorage.setItem('conso_chapitres',JSON.stringify(chap))}catch(e){}
   var b=$('btnRapport'); b.disabled=true; b.textContent='Rapport…';
-  $('psRapport').innerHTML='<div class="banner info">Génération du rapport PDF en cours (20 à 40 s, sur cet appareil)'+(mode==='drive'?' puis envoi dans Drive':'')+'…</div>';
+  $('psRapport').innerHTML='<div class="banner info">Génération du rapport PDF en cours (20 à 40 s, sur cet appareil)'+'…</div>';
   run('rapportSalonPdf',editSalon.id,mode,chap).then(function(r){
-    if(r.url){driveOk_('psRapport',r);return}
     pdfPret_('psRapport',r);
   }).catch(function(e){$('psRapport').innerHTML='';toast(errMsg(e),true)})
   .finally(function(){b.disabled=false;b.textContent='Rapport PDF'});
-}
-/* Rapport déposé dans Drive : liens vers le fichier et le dossier */
-function driveOk_(zone,r){
-  $(zone).innerHTML='<div class="banner info">✓ Rapport enregistré dans Drive, dossier '
-    +(r.dossierUrl?'<a href="'+esc(r.dossierUrl)+'" target="_blank" rel="noopener">« '+esc(r.dossier)+' »</a>':'« '+esc(r.dossier)+' »')
-    +' : <a href="'+esc(r.url)+'" target="_blank" rel="noopener"><b>ouvrir '+esc(r.nom)+'</b></a></div>';
-  toast('Rapport enregistré dans Drive');
 }
 /* PDF reçu de Apps Script : bouton « Enregistrer sous… » (choix du dossier) + lien d'ouverture */
 function pdfPret_(zone,r){
@@ -1640,9 +1632,8 @@ function pvPdf(){
 }
 function pvPdfGen_(mode){
   var b=$('pvBtnPdf');b.disabled=true;b.textContent='Génération…';
-  $('pvPdfMsg').innerHTML='<div class="banner info">Génération du rapport PDF en cours (20 à 40 s, sur cet appareil)'+(mode==='drive'?' puis envoi dans Drive':'')+'…</div>';
+  $('pvPdfMsg').innerHTML='<div class="banner info">Génération du rapport PDF en cours (20 à 40 s, sur cet appareil)'+'…</div>';
   (PV.periode?run('pvRapportPdfPer',PV.data,mode):run('pvRapportPdf',PV.mois,mode)).then(function(r){
-    if(r.url){driveOk_('pvPdfMsg',r);return}
     pdfPret_('pvPdfMsg',r);
   }).catch(function(e){$('pvPdfMsg').innerHTML='';toast(errMsg(e),true);}).finally(function(){b.disabled=false;b.textContent='Rapport PDF';});
 }
