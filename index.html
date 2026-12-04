@@ -1353,13 +1353,11 @@ $('btnRapport').onclick=function(){
   $('psRapport').innerHTML='<div class="banner info"><b>Chapitres du rapport</b> <a href="#" id="rpTous">tous</a> · <a href="#" id="rpAucun">aucun</a><div class="chaps" id="rpChaps">'
     +CHAPITRES.map(function(c){return '<label><input type="checkbox" value="'+c[0]+'"'+(ch[c[0]]!==false?' checked':'')+'> '+esc(c[1])+'</label>'}).join('')+'</div>'
     +'<button type="button" class="btn sm" id="rpDl">Enregistrer sur l\'ordinateur…</button> '
-    +'<button type="button" class="btn sm" id="rpDrive">Enregistrer dans Drive</button> '
     +'<button type="button" class="btn sm" id="rpNo">Annuler</button></div>';
   $('rpNo').onclick=function(){$('psRapport').innerHTML=''};
   var coche=function(v){[].forEach.call($('rpChaps').querySelectorAll('input'),function(i){i.checked=v})};
   $('rpTous').onclick=function(e){e.preventDefault();coche(true)}; $('rpAucun').onclick=function(e){e.preventDefault();coche(false)};
   $('rpDl').onclick=function(){genRapport_('fichier')};
-  $('rpDrive').onclick=function(){genRapport_('drive')};
 };
 var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['meteo','Conditions extérieures'],['temp','Températures dans les halls'],
   ['conso','Consommations'],['perf','Performance énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['jours','Détail jour par jour'],['qualite','Fiabilité des données']];
@@ -1636,11 +1634,9 @@ function pvImport(){
 function pvPdf(){
   $('pvPdfMsg').innerHTML='<div class="banner info">Rapport PDF : '
     +'<button type="button" class="btn sm" id="pvDl">Enregistrer sur l\'ordinateur…</button> '
-    +'<button type="button" class="btn sm" id="pvDrive">Enregistrer dans Drive</button> '
     +'<button type="button" class="btn sm" id="pvNo">Annuler</button></div>';
   $('pvNo').onclick=function(){$('pvPdfMsg').innerHTML='';};
   $('pvDl').onclick=function(){pvPdfGen_('fichier');};
-  $('pvDrive').onclick=function(){pvPdfGen_('drive');};
 }
 function pvPdfGen_(mode){
   var b=$('pvBtnPdf');b.disabled=true;b.textContent='Génération…';
