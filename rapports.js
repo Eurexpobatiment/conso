@@ -168,22 +168,37 @@
     return (r > 5 ? 10 : r > 2 ? 5 : r > 1 ? 2 : 1) * p;
   }
   function nb(v) { var s = Math.abs(v) >= 100 ? fr_(v, 0) : Math.abs(v) >= 10 ? fr_(v, 1).replace(/,0$/, '') : fr_(v, 2).replace(/0$/, '').replace(/,0$/, ''); return s; }
+  /** Légende sur une ou plusieurs lignes (retour à la ligne quand elle dépasse la largeur du graphique) */
+  function legLignes_(series, x0, W) {
+    var lignes = [[]], larg = [0], max = W - 2 * Math.max(16, Math.min(x0, 40));
+    series.forEach(function (sr) {
+      if (sr.noLeg) return;
+      var it = { t: sr.name, c: sr.color, dash: sr.dash }, w = 22 + it.t.length * 6.6 + 14, k = lignes.length - 1;
+      if (lignes[k].length && larg[k] + w > max) { lignes.push([]); larg.push(0); k++; }
+      lignes[k].push(it); larg[k] += w;
+    });
+    return { lignes: lignes, larg: larg };
+  }
+  function legNb_(series, x0, W) { return legLignes_(series, x0, W).lignes.length; }
   function legende(series, x0, y, W) {
-    var s = '', x = x0, items = series.map(function (sr) { return { t: sr.name, c: sr.color, dash: sr.dash }; });
-    var tot = items.reduce(function (a, it) { return a + 22 + it.t.length * 6.3 + 14; }, 0);
-    x = Math.max(x0, (W - tot) / 2);
-    items.forEach(function (it) {
-      s += it.dash ? '<line x1="' + x + '" y1="' + (y - 4) + '" x2="' + (x + 16) + '" y2="' + (y - 4) + '" stroke="' + it.c + '" stroke-width="2" stroke-dasharray="4 3"/>'
-        : '<rect x="' + x + '" y="' + (y - 10) + '" width="14" height="10" rx="2" fill="' + it.c + '"/>';
-      s += '<text x="' + (x + 20) + '" y="' + y + '" font-size="12" fill="#334155">' + e_(it.t) + '</text>';
-      x += 22 + it.t.length * 6.3 + 14;
+    var s = '', L = legLignes_(series, x0, W);
+    L.lignes.forEach(function (items, k) {
+      var x = Math.max(16, (W - L.larg[k]) / 2), yy = y + k * 18;
+      items.forEach(function (it) {
+        s += it.dash ? '<line x1="' + x + '" y1="' + (yy - 4) + '" x2="' + (x + 16) + '" y2="' + (yy - 4) + '" stroke="' + it.c + '" stroke-width="2" stroke-dasharray="4 3"/>'
+          : '<rect x="' + x + '" y="' + (yy - 10) + '" width="14" height="10" rx="2" fill="' + it.c + '"/>';
+        s += '<text x="' + (x + 20) + '" y="' + yy + '" font-size="12" fill="#334155">' + e_(it.t) + '</text>';
+        x += 22 + it.t.length * 6.6 + 14;
+      });
     });
     return s;
   }
   /** Colonnes (groupées ou empilées). o = { labels, series:[{name,color,values}], stacked, title, ytitle, w, h, legend } */
   function colonnes(o) {
     var W = o.w || 760, H = o.h || 320, L = 58, R = 16, T = o.title ? 34 : 14, B = o.legend ? 58 : 36;
-    var n = o.labels.length, pw = W - L - R, ph = H - T - B;
+    var lgPlus = o.legend ? (legNb_(o.series, L, W) - 1) * 18 : 0; H += lgPlus;
+    var ph0 = H - T - B - lgPlus;
+    var n = o.labels.length, pw = W - L - R, ph = ph0;
     var max = 0;
     for (var i = 0; i < n; i++) {
       if (o.stacked) { var t = 0; o.series.forEach(function (s) { t += Math.max(0, s.values[i] || 0); }); max = Math.max(max, t); }
@@ -208,13 +223,14 @@
       if (i % pasLab === 0) s += '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="' + (n > 20 ? 10 : 11) + '" fill="#334155">' + e_(o.labels[i]) + '</text>';
     }
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#94A3B8"/>';
-    if (o.legend) s += legende(o.series, L, H - 14, W);
+    if (o.legend) s += legende(o.series, L, H - 14 - lgPlus, W);
     return s + '</svg>';
   }
   /** Courbes. series:[{name,color,values (null = trou), dash}] */
   function courbes(o) {
     var W = o.w || 760, H = o.h || 340, L = 46, R = 16, T = o.title ? 34 : 14, B = 58;
-    var n = o.labels.length, pw = W - L - R, ph = H - T - B, vals = [];
+    var lgPlus = (legNb_(o.series, L, W) - 1) * 18; H += lgPlus;
+    var n = o.labels.length, pw = W - L - R, ph = H - T - B - lgPlus, vals = [];
     o.series.forEach(function (sr) { sr.values.forEach(function (v) { if (isN_(v)) vals.push(v); }); });
     if (!vals.length) return '';
     var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), st = pasAxe(Math.max(1, mx - mn));
@@ -231,7 +247,7 @@
       s += '<polyline fill="none" stroke="' + sr.color + '" stroke-width="2" points="' + pts.join(' ') + '"' + (sr.dash ? ' stroke-dasharray="4 4"' : '') + '/>';
       if (!sr.dash) pts.forEach(function (p) { var q = p.split(','); s += '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="3" fill="' + sr.color + '"/>'; });
     });
-    s += legende(o.series, L, H - 14, W);
+    s += legende(o.series, L, H - 14 - lgPlus, W);
     return s + '</svg>';
   }
   /** Camembert : parts = [[libellé, valeur, couleur]] */
@@ -257,6 +273,8 @@
   /** Barres horizontales (une valeur par ligne, couleur par ligne) */
   function barresH(o) {
     var n = o.rows.length, W = o.w || 760, LW = 300, T = o.title ? 36 : 12, rh = 26, B = o.legend ? 44 : 24, H = T + n * rh + B;
+    if (o.legend) H += (legNb_(o.legend, 20, W) - 1) * 18;
+    var Hleg = o.legend ? T + n * rh + B - 10 : 0;
     var max = Math.max.apply(null, o.rows.map(function (r) { return r.v; }).concat([0])) || 1, st = pasAxe(max), top = Math.ceil(max / st) * st;
     var pw = W - LW - 50, X = function (v) { return LW + v / top * pw; };
     var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '><rect width="' + W + '" height="' + H + '" fill="#fff"/>';
@@ -268,7 +286,7 @@
       s += '<rect x="' + LW + '" y="' + (y + 4) + '" width="' + Math.max(1, X(r.v) - LW).toFixed(1) + '" height="' + (rh - 8) + '" fill="' + r.c + '"/>';
       s += '<text x="' + (X(r.v) + 4).toFixed(1) + '" y="' + (y + rh / 2 + 4) + '" font-size="10" fill="#334155">' + fr_(r.v, 3) + '</text>';
     });
-    if (o.legend) s += legende(o.legend, 20, H - 10, W);
+    if (o.legend) s += legende(o.legend, 20, Hleg, W);
     return s + '</svg>';
   }
 
@@ -468,8 +486,8 @@
       { name: 'Halls mini', color: CH.vertClair, values: rows.map(function (j) { return j.int ? r1_(j.int.min) : null; }) },
       { name: 'Halls maxi', color: CH.corail, values: rows.map(function (j) { return j.int ? r1_(j.int.max) : null; }) },
       { name: 'Extérieur moyenne', color: CH.orange, values: rows.map(function (j) { return j.ext ? r1_(j.ext.tmoy) : null; }) }];
-    if (bornes) sr.push({ name: 'Plage de référence mini', color: CH.ardoise, dash: true, values: rows.map(function () { return lo; }) },
-      { name: 'Plage de référence maxi', color: CH.ardoise, dash: true, values: rows.map(function () { return hi; }) });
+    if (bornes) sr.push({ name: 'Plage de référence (' + fr_(lo) + ' – ' + fr_(hi) + ' °C)', color: CH.ardoise, dash: true, values: rows.map(function () { return lo; }) },
+      { name: 'Plage de référence maxi', noLeg: true, color: CH.ardoise, dash: true, values: rows.map(function () { return hi; }) });
     return courbes({ labels: lab, series: sr, title: 'Températures journalières (°C)', w: 760, h: 340 });
   }
   function chartSite_(R) {
