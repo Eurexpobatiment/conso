@@ -1093,7 +1093,8 @@
       }).then(function () { return { nom: nom, b64: pdf.output('datauristring').split(',')[1] }; });
     }).finally(function () { if (zone) zone.remove(); });
   }
-  /** Sommaire : chaque chapitre (h2) est numéroté et commence en haut d'une nouvelle page ;
+  /** Sommaire : chaque chapitre (h2) est numéroté et commence en haut d'une nouvelle page,
+   *  sauf un petit chapitre qui tient en entier dans la place restante (il suit alors le précédent) ;
    *  le sommaire se place sous le titre du rapport, avant le premier chapitre. Les n° de page sont remplis après la mise en page. */
   function preparerSommaire(body) {
     var h2 = [].slice.call(body.children).filter(function (x) { return x.tagName === 'H2'; });
@@ -1110,6 +1111,13 @@
       return { el: e, p: 0 };
     });
     body.insertBefore(box, h2[0]);
+    // hauteur de chaque chapitre (du titre à la fin du dernier bloc) : un petit chapitre peut partager la page du précédent
+    var kids = [].slice.call(body.children);
+    h2.forEach(function (x, i) {
+      var fin = i + 1 < h2.length ? kids.indexOf(h2[i + 1]) - 1 : kids.length - 1, der = kids[fin];
+      x.dataset.hc = Math.ceil(der.getBoundingClientRect().bottom - x.getBoundingClientRect().top);
+      if (i === 0) x.dataset.force = '1'; // le 1er chapitre ne partage pas la page du sommaire
+    });
     return { box: box, h2: h2, entrees: entrees };
   }
   /** Répartit le contenu du rapport en pages A4.
@@ -1171,7 +1179,11 @@
     var file = [].slice.call(body.children);
     while (file.length) {
       var el = file.shift();
-      if (el.classList && el.classList.contains('brk') && cur.children.length) nouvelle();
+      if (el.classList && el.classList.contains('brk') && cur.children.length) {
+        // petit chapitre : reste sur la page en cours s'il y tient en entier (jamais coupé), sinon nouvelle page
+        var hc = +(el.dataset && el.dataset.hc) || 0;
+        if (!hc || el.dataset.force || H - cur.offsetHeight < hc + 10 * MM) nouvelle();
+      }
       if (!cur.children.length && /^H[123]$/.test(el.tagName)) el.style.marginTop = '0';
       cur.appendChild(el);
       if (!trop()) continue;
