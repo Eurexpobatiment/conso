@@ -4,7 +4,7 @@
  * - Export CSV : calculé ici à partir de Firebase.
  * - Charte (photo et logo de la page de garde) : Firebase, document ConsoServeur/charte.
  * Le PDF est fabriqué dans le navigateur (html2canvas + jsPDF) : texte en image, pas sélectionnable.
- * « Enregistrer dans Drive » passe encore par le script Google (ancienne méthode, gardée en secours).
+ * « Enregistrer dans Drive » : PDF fait ici, déposé dans Drive par le script Google (enregistrerPdfDrive, v2/Drive.gs).
  */
 (function () {
   'use strict';
@@ -1172,12 +1172,27 @@
     return lireCharte().then(function (c) { return { photo: !!c.photo, logo: !!c.logo, source: c.source || (c.photo || c.logo ? '' : 'pas encore importée dans Firebase : logo de l\'appli utilisé') }; });
   }
 
+  /* ================= enregistrement dans Drive =================
+     PDF fait ici (chapitres choisis), déposé dans Drive par le script Google (fonction enregistrerPdfDrive, fichier v2/Drive.gs). */
+  function versDrive(p, genre) {
+    return p.then(function (r) {
+      return FB.script('enregistrerPdfDrive', [r.nom, r.b64, genre]).catch(function (e) {
+        if (e && e.serveur && /enregistrerPdfDrive|not a function|n'est pas une fonction|inconnu|non autoris/i.test(e.message || ''))
+          throw new Error('Le script Google ne sait pas encore enregistrer dans Drive : ajouter le fichier Drive.gs au projet Apps Script puis redéployer (nouvelle version).');
+        throw e;
+      });
+    });
+  }
+
   /* ================= branchement sur l'interface ================= */
   window.CONSO_EXT = {
     exportResumeCsv: exportCsv,
-    rapportSalonPdf: function (id, mode, chap) { return mode === 'drive' ? FB.script('rapportSalonPdf', [id, mode]) : rapportSalon(id, chap); },
-    pvRapportPdf: function (mois, mode) { return mode === 'drive' ? FB.script('pvRapportPdf', [mois, mode]) : rapportPV(mois); },
-    pvRapportPdfPer: function (R) { return rapportPVPer(R); },
+    rapportSalonPdf: function (id, mode, chap) {
+      if (mode === 'drive-ancien') return FB.script('rapportSalonPdf', [id, 'drive']);
+      return mode === 'drive' ? versDrive(rapportSalon(id, chap), 'salon') : rapportSalon(id, chap);
+    },
+    pvRapportPdf: function (mois, mode) { return mode === 'drive' ? versDrive(rapportPV(mois), 'pv') : rapportPV(mois); },
+    pvRapportPdfPer: function (R, mode) { return mode === 'drive' ? versDrive(rapportPVPer(R), 'pv') : rapportPVPer(R); },
     chEtatCharte: etatCharte,
     // mise à jour météo du matin : faite par Firebase (Cloud Scheduler 8 h 17 → conso-quotidien), plus par un déclencheur du script
     installerMajMeteoQuotidienne: function () { return 'Mise à jour météo quotidienne déjà assurée par Firebase (chaque matin vers 8 h 17).'; },
