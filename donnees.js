@@ -343,7 +343,7 @@
     },
     saveHalls: function (list) {
       return prets().then(function () {
-        var l = list.filter(function (h) { return h.hall; }).map(function (h) { var n = M.num(h.surface); return { hall: String(h.hall).trim(), surface: n === '' ? 0 : n }; });
+        var l = list.filter(function (h) { return h.hall; }).map(function (h) { var n = M.num(h.surface); return { hall: String(h.hall).trim(), surface: n === '' ? 0 : n, tgbt: String(h.tgbt || '').trim() }; });
         return reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'halls'), { liste: l }); }).then(function () { D.halls = l; return bootstrap(); });
       });
     },

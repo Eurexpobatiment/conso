@@ -124,9 +124,20 @@
     B.kgDechetsM2 = surf > 0 && B.tonnes > 0 ? B.tonnes * 1000 / surf : '';
     return B;
   }
+  /** Halls : nom, surface et TGBT qui alimente le hall (sert à répartir la conso d'un espace partagé entre évènements simultanés).
+   *  Tant qu'aucun TGBT n'a été choisi dans les réglages, l'accueil et la place des Lumières sont reliés au TGBT « Accueil … ». */
+  function tgbtParDefaut_(hall, D) {
+    var n = normHall_(hall);
+    if (['acceuil', 'accueil', 'pdl'].indexOf(n) < 0) return '';
+    var t = (D.lignes || []).map(function (L) { return String(L.tgbt || ''); }).filter(function (x) { return /^\s*accueil/i.test(x); })[0];
+    return t || '';
+  }
   function readHalls(D) {
     return (D.halls || []).filter(function (h) { return h && String(h.hall || '').trim(); })
-      .map(function (h) { return { hall: String(h.hall).trim(), surface: n0_(h.surface) }; });
+      .map(function (h) {
+        var nom = String(h.hall).trim();
+        return { hall: nom, surface: n0_(h.surface), tgbt: h.tgbt === undefined || h.tgbt === null ? tgbtParDefaut_(nom, D) : String(h.tgbt).trim() };
+      });
   }
   /** Ligne de comptage brute (comme une ligne de l'onglet Compteurs) → tableau r[0..8] */
   function ligneRow(L) { return LIGNE_KEYS.map(function (k) { var v = L[k]; return v === undefined || v === null ? '' : v; }); }
@@ -272,6 +283,41 @@
     return salons;
   }
 
+  /* ---------- Espaces partagés entre évènements simultanés ----------
+   * Un hall coché par deux évènements qui ont lieu en même temps (ex. l'accueil) est un espace partagé. La conso du TGBT qui
+   * l'alimente (réglage du hall) est répartie à parts égales entre ces évènements (50/50 à deux), sa surface aussi.
+   * Les index de ce TGBT peuvent n'être saisis que sur un des évènements : la mesure retenue est la plus grande des mesures
+   * saisies dans le groupe (période la plus longue), puis chaque évènement en prend sa part.
+   * s.espaces = [{ tgbt, halls:[halls partagés alimentés], ratio, avec:[{id, salon, surface, date}] }] */
+  function partagerEspaces(salons, halls) {
+    var hallsSurf = {}, tgbtHall = {};
+    (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; if (h.tgbt) tgbtHall[h.hall] = h.tgbt; });
+    var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); }).map(function (s) {
+      return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), hs: s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [] };
+    });
+    salons.forEach(function (s) { s.espaces = []; });
+    L.forEach(function (x) {
+      if (!(x.surf > 0) || !x.hs.length) return;
+      var parT = {};
+      L.forEach(function (y) {
+        if (y === x || !(y.a <= x.b && y.b >= x.a) || !(y.surf > 0)) return;
+        x.hs.forEach(function (h) {
+          var t = tgbtHall[h];
+          if (!t || y.hs.indexOf(h) < 0) return;
+          var e = parT[t] = parT[t] || { tgbt: t, halls: [], avec: [] };
+          if (e.halls.indexOf(h) < 0) e.halls.push(h);
+          if (!e.avec.some(function (z) { return z.id === y.s.id; })) e.avec.push({ id: y.s.id, salon: y.s.salon, surface: y.surf, date: dateSalon_(y.s), debut: y.s.debut, fin: y.s.fin });
+        });
+      });
+      x.s.espaces = Object.keys(parT).map(function (t) {
+        var e = parT[t];
+        e.ratio = 1 / (1 + e.avec.length);   // parts égales entre les évènements qui partagent l'espace (50/50 à deux)
+        return e;
+      });
+    });
+    return salons;
+  }
+
   /* ---------- Températures (relevés Dalkia dans Firebase) ---------- */
   function normHall_(h) { return String(h || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9.]/g, ''); }
   function defaultCorr_(hallNames, tempCols) {
@@ -371,11 +417,32 @@
     }
     return { parCpt: parCpt, total: total, totalHall: totalHall, complet: complet, vide: vide };
   }
-  function agregats_(lignes, relBySalon, salonId) {
+  /** Conso d'une ligne d'un TGBT partagé : plus grande mesure complète du groupe (cet évènement + ceux qui partagent), × part de l'évènement */
+  function consoPartagee_(L, rel, E, relBySalon, lignesDe) {
+    var best = null, src = null, cands = [{ id: '', c: consoLigne_(L, rel) }];
+    E.avec.forEach(function (z) {
+      var Lz = (lignesDe(z.date) || []).filter(function (x) { return x.id === L.id; })[0];
+      if (Lz) cands.push({ id: z.id, salon: z.salon, c: consoLigne_(Lz, (relBySalon[z.id] || {})[L.id]) });
+    });
+    cands.forEach(function (k) {
+      if (k.c.vide || !k.c.complet) return;
+      if (!best || Math.abs(k.c.total) > Math.abs(best.total)) { best = k.c; src = k; }
+    });
+    if (!best) return { c: cands[0].c, src: null };
+    var f = E.ratio;
+    return {
+      c: { parCpt: best.parCpt.map(function (v) { return v * f; }), total: best.total * f, totalHall: best.totalHall * f, complet: true, vide: false, mesure: best.totalHall },
+      src: src
+    };
+  }
+  function agregats_(lignes, relBySalon, salonId, espaces, lignesDe) {
     var rel = relBySalon[salonId] || {};
     var r = { elec: 0, cvc: 0, fm: 0, ecl: 0, pv: 0, lignesSaisies: 0, lignesIncompletes: 0, negatifs: 0, parTgbt: {}, ordreTgbt: [] };
+    var parT = {}; (espaces || []).forEach(function (E) { parT[E.tgbt] = E; });
     lignes.forEach(function (L) {
-      var c = consoLigne_(L, rel[L.id]);
+      var c, E = parT[L.tgbt], P = null;
+      if (E && lignesDe) { P = consoPartagee_(L, rel[L.id], E, relBySalon, lignesDe); c = P.c; }
+      else c = consoLigne_(L, rel[L.id]);
       if (c.vide) return;
       r.lignesSaisies++;
       if (!c.complet) r.lignesIncompletes++;
@@ -384,6 +451,12 @@
       var k = L.tgbt || '—';
       if (!r.parTgbt[k]) { r.parTgbt[k] = { tgbt: k, elec: 0, cvc: 0, fm: 0, ecl: 0 }; r.ordreTgbt.push(k); }
       var t = r.parTgbt[k];
+      if (P && P.src) {
+        t.partage = t.partage || { ratio: E.ratio, mesure: 0, sources: [] };
+        t.partage.mesure += c.mesure || 0;
+        var nomSrc = P.src.id ? P.src.salon : '';
+        if (t.partage.sources.indexOf(nomSrc) < 0) t.partage.sources.push(nomSrc);
+      }
       t.elec += c.totalHall;
       if (L.usage === 'CVC') t.cvc += c.total;
       else if (L.usage === 'FM') t.fm += c.total;
@@ -412,7 +485,10 @@
     var o = {};
     o.jours = (s.debut && s.fin) ? dayNum_(s.fin) - dayNum_(s.debut) + 1 : '';
     var hs = s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [];
-    o.surfaceHalls = hs.reduce(function (t, h) { return t + (hallsSurf[h] || 0); }, 0);
+    // espaces partagés : seule la part de l'évènement compte dans sa surface (même part que la conso du TGBT)
+    var partH = {}; (s.espaces || []).forEach(function (E) { E.halls.forEach(function (h) { partH[h] = E.ratio; }); });
+    o.surfaceHalls = hs.reduce(function (t, h) { return t + (hallsSurf[h] || 0) * (partH[h] !== undefined ? partH[h] : 1); }, 0);
+    o.surfacePartageeRetiree = hs.reduce(function (t, h) { return t + (partH[h] !== undefined ? (hallsSurf[h] || 0) * (1 - partH[h]) : 0); }, 0);
     o.surfaceLouee = o.surfaceHalls > 0 ? o.surfaceHalls : n0_(s.surface);
     o.calcule = { elec: ag.elec, cvc: ag.cvc, fm: ag.fm, ecl: ag.ecl };
     o.parTgbt = (ag.ordreTgbt || []).map(function (k) { var t = ag.parTgbt[k]; t.autres = t.elec - t.cvc - t.fm - t.ecl; return t; });
@@ -462,11 +538,12 @@
     var hallsSurf = {}; halls.forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     var g = groupReleves_(releves);
     var date = avecHist_(D), cache = {};
+    var lignesDe = function (d) { return date && d ? (cache[d] = cache[d] || readLignes(D, d)) : lignes; };
     return salons.map(function (s) {
       var o = {}; for (var k in s) o[k] = s[k];
       // lignes de comptage telles qu'elles étaient réglées à la date du salon (changements de compteurs)
-      var d = date ? dateSalon_(s) : '', lg = d ? (cache[d] = cache[d] || readLignes(D, d)) : lignes;
-      o.ind = indicateurs_(D, s, agregats_(lg, g, s.id), P, hallsSurf, meteo, T);
+      var lg = lignesDe(date ? dateSalon_(s) : '');
+      o.ind = indicateurs_(D, s, agregats_(lg, g, s.id, s.espaces, lignesDe), P, hallsSurf, meteo, T);
       return o;
     }).sort(function (a, b) { return (a.debut || '9999') < (b.debut || '9999') ? -1 : 1; });
   }
@@ -489,7 +566,7 @@
   /* ---------- ce que renvoyait le script à l'interface ---------- */
   function tout(D) {
     var P = readParams(D), halls = readHalls(D), lignes = readLignes(D);
-    var salons = partagerGaz(appliquerSite(readSalons(D), D), halls, D);
+    var salons = partagerEspaces(partagerGaz(appliquerSite(readSalons(D), D), halls, D), halls);
     return { P: P, halls: halls, lignes: lignes, salons: salons, releves: readReleves(D), meteo: readMeteo(D), T: readTemp(D, halls) };
   }
   /* ---------- comparaison avec l'édition précédente d'un même salon ---------- */

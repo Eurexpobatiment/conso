@@ -377,6 +377,12 @@
     var usages = o.cvc + o.fm + o.ecl;
     if (o.elec > 0 || usages > 0) {
       if (o.elec > 0) C.conso.push('Électricité des halls loués (lignes « total » des TGBT) : <b>' + fr_(o.elec) + ' MWh</b>' + (parc > 0 ? ', soit ' + pc_(o.elec / parc) + ' de l\'électricité du parc' : '') + '.');
+      (s.espaces || []).forEach(function (E) {
+        var t = (o.parTgbt || []).filter(function (x) { return x.tgbt === E.tgbt; })[0];
+        if (!t || !t.partage) return;
+        C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : la consommation du ' + h_(E.tgbt) +
+          ' est répartie à parts égales entre les évènements. Part de ce salon <b>' + pc_(E.ratio) + '</b>, soit ' + fr_(t.elec) + ' MWh sur ' + fr_(t.partage.mesure) + ' MWh ; la surface de cet espace est comptée pour la même part.');
+      });
       if (usages > o.elec * 1.02) {
         C.conso.push('Répartition par usage (sur ' + fr_(usages) + ' MWh relevés par usage) : CVC ' + pc_(o.cvc / usages) + ', force motrice ' + pc_(o.fm / usages) + ', éclairage ' + pc_(o.ecl / usages) +
           '. <b>Attention</b> : la somme des usages dépasse le total des halls (' + fr_(o.elec) + ' MWh), les index TGBT sont incomplets ou incohérents.');
@@ -638,6 +644,7 @@
     h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
       ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
       (isN_(s.gazPart) ? ', réparti au prorata des surfaces louées entre les évènements présents le même jour' : '') + '. ' +
+      ((s.espaces || []).length ? 'Espaces partagés avec un autre évènement : consommation de leur TGBT et surface réparties à parts égales. ' : '') +
       'Températures : relevés Dalkia des halls loués. Interprétation calculée automatiquement à partir des données : à confirmer par l\'exploitant.');
     return { cover: cover, body: h };
   }
@@ -660,7 +667,7 @@
       var sum = function (k) { return pt.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
       h += '<table><tr><th class="l">TGBT</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr>' +
         pt.map(function (x) {
-          return '<tr><td class="l">' + h_(x.tgbt) + '</td><td><b>' + fr_(x.elec, 2) + '</b></td><td>' + fr_(x.cvc, 2) + '</td><td>' + fr_(x.fm, 2) +
+          return '<tr><td class="l">' + h_(x.tgbt) + (x.partage ? ' <span class="muted">(part du salon : ' + pc_(x.partage.ratio) + ')</span>' : '') + '</td><td><b>' + fr_(x.elec, 2) + '</b></td><td>' + fr_(x.cvc, 2) + '</td><td>' + fr_(x.fm, 2) +
             '</td><td>' + fr_(x.ecl, 2) + '</td><td>' + fr_(x.autres, 2) + '</td></tr>';
         }).join('') +
         '<tr class="tot"><td class="l">Total</td><td>' + fr_(sum('elec'), 2) + '</td><td>' + fr_(sum('cvc'), 2) + '</td><td>' + fr_(sum('fm'), 2) +

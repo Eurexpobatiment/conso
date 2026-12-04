@@ -135,8 +135,9 @@ details.tg[open] summary .chev{transform:rotate(90deg)}
 .fab{position:fixed;right:16px;bottom:78px;z-index:25;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin:2px 0 8px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
-.hrow{display:grid;grid-template-columns:1fr 92px;gap:6px}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:8px 14px}
+.hrow select{min-width:0;font-size:12px}
+.hrow{display:grid;grid-template-columns:1fr 92px 1.2fr;gap:6px}
 .cbrow{display:grid;grid-template-columns:minmax(140px,1.2fr) 80px minmax(140px,2fr) auto;gap:6px;margin-bottom:6px}
 @media(max-width:600px){.cbrow{grid-template-columns:1fr 80px auto}.cbrow [data-cs]{grid-column:1/-1;order:3}}
 .chaps{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0}.chaps label{display:flex;gap:5px;align-items:center;font-size:13px;cursor:pointer}
@@ -298,7 +299,7 @@ body.ro #pSalon .form .cap{display:none}
       <div class="row" style="margin-top:12px"><button class="btn" id="cbAdd">＋ Flux</button><button class="btn" id="cbDefaut">Valeurs par défaut</button><span class="spacer"></span><button class="btn primary" id="cbSave">Enregistrer</button></div>
     </div>
     <div class="card">
-      <h2>Surfaces des halls (m²)</h2>
+      <h2>Surfaces des halls (m²)</h2><div class="muted" style="font-size:12px;margin:-4px 0 8px">TGBT : pour un espace qui peut être partagé entre deux évènements en même temps (ex. l'accueil), sa conso et sa surface sont réparties à parts égales entre eux (50/50 à deux).</div>
       <div id="hForm" class="hgrid"></div>
       <div class="row" style="margin-top:12px"><button class="btn" id="btnAddHall">＋ Hall</button><button class="btn primary" id="btnSaveHalls">Enregistrer les surfaces</button></div>
     </div>
@@ -882,7 +883,7 @@ function renderSalonRes(s){
   var pt=o.parTgbt||[], sumT=function(k){return pt.reduce(function(a,t){return a+(t[k]||0)},0)};
   $('psTgbt').innerHTML=pt.length?(s.fige==='OUI'?'<div class="banner info">Salon figé : détail calculé à partir des index importés, il peut différer des totaux repris d’Excel.</div>':'')+
     '<div class="tablewrap"><table><thead><tr><th style="text-align:left">TGBT</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr></thead><tbody>'+
-    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
+    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+(t.partage?' <span class="muted" style="font-size:12px">· partagé, '+Math.round(t.partage.ratio*100)+' % de '+fmt(t.partage.mesure)+' MWh</span>':'')+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
     '<tr><td style="text-align:left"><b>Total</b></td><td><b>'+fmt(sumT('elec'))+'</b></td><td><b>'+fmt(sumT('cvc'))+'</b></td><td><b>'+fmt(sumT('fm'))+'</b></td><td><b>'+fmt(sumT('ecl'))+'</b></td><td><b>'+fmt(sumT('autres'))+'</b></td></tr>'+
     '</tbody></table></div><div style="color:var(--muted);font-size:12px;margin-top:6px">MWh, d’après les index saisis. Le gaz n’est pas réparti par hall.</div>':'<div class="empty">Aucun index saisi.</div>';
   var ban='';
@@ -897,6 +898,14 @@ function renderSalonRes(s){
     ban+='<div class="banner info"><b>Évènement'+(s.simultanes.length>1?'s':'')+' en même temps :</b> '+s.simultanes.map(function(x){return esc(x.salon)+' ('+x.jours+' j en commun, '+fmt(x.surface,0)+' m²)'}).join(', ')+'. '+
       (partage?'Le gaz du site ('+fmt(s.gazSite)+' MWh) est réparti jour par jour au prorata des surfaces louées : part de cet évènement '+fmt(s.gaz)+' MWh ('+Math.round(s.gazPart*100)+' %).'
         :'Le gaz affiché n\'est pas réparti (valeur saisie à la main ou surface manquante).')+'</div>';
+  }
+  if(s.espaces&&s.espaces.length){
+    ban+='<div class="banner info"><b>Espace'+(s.espaces.length>1?'s':'')+' partagé'+(s.espaces.length>1?'s':'')+' :</b> '+s.espaces.map(function(E){
+      var t=(o.parTgbt||[]).filter(function(x){return x.tgbt===E.tgbt})[0], P=t&&t.partage;
+      return esc(E.halls.join(', '))+' avec '+E.avec.map(function(z){return esc(z.salon)}).join(', ')+' — '+esc(E.tgbt)+' : part de cet évènement <b>'+Math.round(E.ratio*100)+' %</b>'+
+        (P?' ('+fmt(t.elec)+' MWh sur '+fmt(P.mesure)+(P.sources[0]?' mesurés sur '+esc(P.sources[0]):'')+')':' (index pas encore saisis sur ce TGBT)');
+    }).join(' · ')+'. Répartition à parts égales ; la surface de l\'espace partagé est comptée pour la même part ('+fmt(o.surfacePartageeRetiree,0)+' m² retirés).'+
+    '<div class="muted" style="margin-top:4px">Il suffit de saisir les index du TGBT partagé sur un seul des évènements. Le TGBT de chaque hall se règle dans Réglages › Halls.</div></div>';
   }
   $('psBanner').innerHTML=ban;
   var u=$('btnUnfreeze'); if(u)u.onclick=function(){
@@ -1317,7 +1326,10 @@ function renderReglages(){
   renderCarboneReglages(p);
   renderTempReglages();
 }
-function hallRow(h){return '<div class="hrow"><input value="'+esc(h.hall)+'" data-hn placeholder="Nom du hall"><input inputmode="decimal" value="'+v2s(h.surface)+'" data-hs placeholder="m²"></div>'}
+function tgbtsConnus(){var v={};(B.lignes||[]).forEach(function(l){if(l.tgbt)v[l.tgbt]=1});return Object.keys(v)}
+function hallRow(h){var t=h.tgbt||'',l=tgbtsConnus();if(t&&l.indexOf(t)<0)l.push(t);
+  return '<div class="hrow"><input value="'+esc(h.hall)+'" data-hn placeholder="Nom du hall"><input inputmode="decimal" value="'+v2s(h.surface)+'" data-hs placeholder="m²">'+
+    '<select data-ht title="TGBT qui alimente ce hall : sa conso est répartie entre les évènements qui partagent le hall"><option value="">— TGBT si partagé —</option>'+l.map(function(x){return '<option'+(x===t?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div>'}
 $('btnAddHall').onclick=function(){var d=document.createElement('div');d.innerHTML=hallRow({hall:'',surface:''});$('hForm').appendChild(d.firstChild)};
 $('btnSaveParams').onclick=function(){
   var o={};
@@ -1344,7 +1356,7 @@ $('cbSave').onclick=function(){
   run('saveParams',{CarboneElec:e,CarboneGaz:g,DechetsFlux:fl}).then(function(b){B=b;renderAll();toast('Bilan carbone enregistré')}).catch(function(x){toast(errMsg(x),1)});
 };
 $('btnSaveHalls').onclick=function(){
-  var list=[].map.call($('hForm').querySelectorAll('.hrow'),function(r){return {hall:r.querySelector('[data-hn]').value.trim(),surface:parseNum(r.querySelector('[data-hs]').value)}}).filter(function(h){return h.hall});
+  var list=[].map.call($('hForm').querySelectorAll('.hrow'),function(r){return {hall:r.querySelector('[data-hn]').value.trim(),surface:parseNum(r.querySelector('[data-hs]').value),tgbt:r.querySelector('[data-ht]').value}}).filter(function(h){return h.hall});
   run('saveHalls',list).then(function(b){B=b;renderAll();toast('Surfaces enregistrées')}).catch(function(e){toast(errMsg(e),1)});
 };
 $('btnRapport').onclick=function(){
