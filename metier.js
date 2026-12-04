@@ -285,7 +285,8 @@
 
   /* ---------- Espaces partagés entre évènements simultanés ----------
    * Un hall coché par deux évènements qui ont lieu en même temps (ex. l'accueil) est un espace partagé. La conso du TGBT qui
-   * l'alimente (réglage du hall) est répartie à parts égales entre ces évènements (50/50 à deux), sa surface aussi.
+   * l'alimente (réglage du hall) est répartie entre ces évènements au prorata de leurs jours : sur la période couverte par
+   * le groupe, chaque jour commun est partagé à parts égales, chaque jour où l'évènement est seul lui revient ; sa surface aussi.
    * Les index de ce TGBT peuvent n'être saisis que sur un des évènements : la mesure retenue est la plus grande des mesures
    * saisies dans le groupe (période la plus longue), puis chaque évènement en prend sa part.
    * s.espaces = [{ tgbt, halls:[halls partagés alimentés], ratio, avec:[{id, salon, surface, date}] }] */
@@ -311,7 +312,19 @@
       });
       x.s.espaces = Object.keys(parT).map(function (t) {
         var e = parT[t];
-        e.ratio = 1 / (1 + e.avec.length);   // parts égales entre les évènements qui partagent l'espace (50/50 à deux)
+        // répartition jour par jour sur la période couverte par les évènements qui partagent l'espace : un jour où
+        // plusieurs évènements sont présents est partagé à parts égales, un jour où l'évènement est seul lui revient en entier
+        var G = [{ a: x.a, b: x.b }].concat(e.avec.map(function (z) { return { a: dayNum_(z.debut), b: dayNum_(z.fin) }; }));
+        var d0 = Math.min.apply(null, G.map(function (g) { return g.a; })), d1 = Math.max.apply(null, G.map(function (g) { return g.b; }));
+        var part = 0, nbJ = 0, communs = 0;
+        for (var d = d0; d <= d1; d++) {
+          var n = G.filter(function (g) { return g.a <= d && g.b >= d; }).length;
+          if (!n) continue;
+          nbJ++;
+          if (x.a <= d && x.b >= d) { part += 1 / n; if (n > 1) communs++; }
+        }
+        e.ratio = nbJ ? part / nbJ : 1 / (1 + e.avec.length);
+        e.jours = { evt: x.b - x.a + 1, communs: communs, periode: nbJ };
         return e;
       });
     });

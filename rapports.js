@@ -381,7 +381,8 @@
         var t = (o.parTgbt || []).filter(function (x) { return x.tgbt === E.tgbt; })[0];
         if (!t || !t.partage) return;
         C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : la consommation du ' + h_(E.tgbt) +
-          ' est répartie à parts égales entre les évènements. Part de ce salon <b>' + pc_(E.ratio) + '</b>, soit ' + fr_(t.elec) + ' MWh sur ' + fr_(t.partage.mesure) + ' MWh ; la surface de cet espace est comptée pour la même part.');
+          ' est répartie entre les évènements au prorata de leurs jours de présence (jours communs partagés à parts égales)' +
+          (E.jours ? ' : ' + E.jours.evt + ' jour' + (E.jours.evt > 1 ? 's' : '') + ' pour ce salon, dont ' + E.jours.communs + ' en commun, sur ' + E.jours.periode + ' jours au total' : '') + '. Part de ce salon <b>' + pc_(E.ratio) + '</b>, soit ' + fr_(t.elec) + ' MWh sur ' + fr_(t.partage.mesure) + ' MWh ; la surface de cet espace est comptée pour la même part.');
       });
       if (usages > o.elec * 1.02) {
         C.conso.push('Répartition par usage (sur ' + fr_(usages) + ' MWh relevés par usage) : CVC ' + pc_(o.cvc / usages) + ', force motrice ' + pc_(o.fm / usages) + ', éclairage ' + pc_(o.ecl / usages) +
@@ -644,7 +645,7 @@
     h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
       ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
       (isN_(s.gazPart) ? ', réparti au prorata des surfaces louées entre les évènements présents le même jour' : '') + '. ' +
-      ((s.espaces || []).length ? 'Espaces partagés avec un autre évènement : consommation de leur TGBT et surface réparties à parts égales. ' : '') +
+      ((s.espaces || []).length ? 'Espaces partagés avec un autre évènement : consommation de leur TGBT et surface réparties au prorata des jours de présence (jours communs partagés à parts égales). ' : '') +
       'Températures : relevés Dalkia des halls loués. Interprétation calculée automatiquement à partir des données : à confirmer par l\'exploitant.');
     return { cover: cover, body: h };
   }
