@@ -62,7 +62,7 @@ Fichier `rapports.js` (racine du dépôt) : plus besoin du script Google pour
   **Règles** : la ligne ConsoServeur doit autoriser `'charte'` (voir `firestore-conso.rules`).
 - **Enregistrer dans Drive** (rapport salon avec les chapitres choisis, rapport PV mois ou période) : PDF fait dans l'appli,
   déposé dans Drive par le script Google (`enregistrerPdfDrive`, fichier `v2/Drive.gs` à ajouter au projet Apps Script
-  puis redéployer). Dossier : `Rapports Consommations Halls/Rapports salons` ou `/Rapports PV`, à côté du classeur
+  puis redéployer). Dossiers `Rapports salons` et `Rapports PV` à côté du classeur (les mêmes qu'avant)
   (ou propriété du script `CONSO_DRIVE_DOSSIER`). Un rapport du même nom est remplacé.
 
 Reste au script : météo Météo-France (clé), DJU historiques, Conso_Site, données PV (saisie / import / FusionSolar), onglet Eau.

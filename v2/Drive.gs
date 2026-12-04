@@ -3,9 +3,10 @@
  * Fichier à AJOUTER au projet Apps Script de l'appli (nom : Drive), en DERNIER dans la liste des fichiers
  * (après Api.gs et Firebase.gs). Il ne modifie aucun autre fichier.
  *
- * Le PDF est fabriqué sur l'appareil (avec le choix des chapitres) ; le script ne fait que le déposer dans Drive :
- *   <dossier du classeur> / Rapports Consommations Halls / Rapports salons   (rapports salon)
- *                                                        / Rapports PV       (rapports PV)
+ * Le PDF est fabriqué sur l'appareil (avec le choix des chapitres) ; le script ne fait que le déposer dans Drive,
+ * dans les mêmes dossiers que l'ancienne méthode (à côté du classeur) :
+ *   <dossier du classeur> / Rapports salons   (rapports salon)
+ *   <dossier du classeur> / Rapports PV       (rapports PV)
  * Pour utiliser un autre dossier : Paramètres du projet › Propriétés du script, CONSO_DRIVE_DOSSIER = identifiant
  * du dossier (la fin de son adresse Drive). Les sous-dossiers « Rapports salons » et « Rapports PV » y sont créés.
  * Un rapport du même nom déjà présent est mis à la corbeille et remplacé (pas de doublons).
@@ -14,7 +15,6 @@
  * (garder la même adresse /exec, sinon l'appli ne le trouve plus).
  */
 
-var DRV_RACINE = 'Rapports Consommations Halls';
 var DRV_SOUS = { salon: 'Rapports salons', pv: 'Rapports PV' };
 
 /** Appelée par l'appli : nom du fichier, contenu PDF en base64, genre 'salon' ou 'pv' → { url, dossier, nom, dossierUrl } */
@@ -44,7 +44,7 @@ function drvDossier_(sous) {
       var ps = ss && DriveApp.getFileById(ss.getId()).getParents();
       if (ps && ps.hasNext()) parent = ps.next();
     } catch (e) { console.warn('Dossier du classeur : ' + e); }
-    base = drvSous_(parent || DriveApp.getRootFolder(), DRV_RACINE);
+    base = parent || DriveApp.getRootFolder();
   }
   return drvSous_(base, sous);
 }
