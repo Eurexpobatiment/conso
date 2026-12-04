@@ -78,6 +78,7 @@
       '.rp .sub{color:' + CH.vert + ';font-size:11pt;font-weight:bold;margin:0 0 5mm}' +
       '.rp h2{font-size:16pt;color:' + CH.fonce + ';font-weight:bold;margin:7mm 0 2.5mm;letter-spacing:-.2pt}' +
       '.rp h3{font-size:10pt;color:' + CH.texte + ';text-decoration:underline;margin:4mm 0 1.5mm}' +
+      '.rp h3.t3{font-size:12pt;color:' + CH.fonce + ';text-decoration:none;margin:5mm 0 2mm}' +
       '.rp p{margin:1.5mm 0;line-height:1.38}.rp b{color:#1E293B}' +
       '.rp ul{margin:1mm 0 1mm 5mm;padding:0 0 0 4mm}.rp li{margin:1.4mm 0;line-height:1.38}' +
       '.rp table{border-collapse:collapse;width:100%;margin:2mm 0}' +
@@ -576,20 +577,32 @@
       [isN_(B.tJour) ? tco_(B.tJour) : '—', 'Émissions par jour'],
       [B.dechets.length ? pc_(B.totalDechets / B.total) : '—', 'Part des déchets']
     ], 4);
-    var L = B.postes.concat(B.dechets);
+    // Émissions par poste : électricité, gaz, déchets regroupés (le détail des flux est dans le tableau suivant)
+    var L = B.postes.slice();
+    if (B.dechets.length) L.push({ lib: 'Déchets (' + fr_(B.tonnes, 1) + ' t, détail ci-dessous)', qte: '', t: B.totalDechets });
     h += '<table><tr><th class="l">Poste</th><th>Quantité</th><th>Facteur d\'émission</th><th>t CO₂e</th><th>Part</th></tr>' +
       L.map(function (x) {
-        return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + fr_(x.qte, 2) + ' ' + x.unite + '</td><td>' + fr_(x.fe, x.fe < 1 ? 4 : 0) + ' ' + x.ufe + '</td><td><b>' + fr_(x.t, 2) + '</b></td><td>' + pc_(x.t / B.total) + '</td></tr>';
+        return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + (x.qte === '' ? '' : fr_(x.qte, 2) + ' ' + x.unite) + '</td><td>' + (x.qte === '' ? '' : fr_(x.fe, x.fe < 1 ? 4 : 0) + ' ' + x.ufe) +
+          '</td><td><b>' + fr_(x.t, 2) + '</b></td><td>' + pc_(x.t / B.total) + '</td></tr>';
       }).join('') +
-      '<tr class="tot"><td class="l">Total</td><td>' + (B.tonnes > 0 ? fr_(B.tonnes, 2) + ' t de déchets' : '') + '</td><td></td><td>' + fr_(B.total, 2) + '</td><td>100 %</td></tr></table>';
-    var cols = [CH.fonce, CH.corail, CH.vert, CH.orange, CH.vertClair, CH.ardoise, '#B45309', '#0EA5E9', '#A855F7', '#84CC16'];
-    var parts = L.filter(function (x) { return x.t > 0; }).map(function (x, i) { return [x.lib, r1_(x.t, 2), cols[i % cols.length]]; });
+      '<tr class="tot"><td class="l">Total</td><td></td><td></td><td>' + fr_(B.total, 2) + '</td><td>100 %</td></tr></table>';
+    // camembert lisible : énergie + principaux flux de déchets, les petits flux regroupés (couleurs toutes différentes)
+    var cols = [CH.fonce, CH.corail, CH.vert, CH.orange, CH.vertClair, CH.ardoise, '#0EA5E9', '#A855F7', '#B45309'];
+    var dd = B.dechets.filter(function (x) { return x.t > 0; }).sort(function (x, y) { return y.t - x.t; });
+    var gros = dd.filter(function (x, i) { return i < 5 && x.t / B.total >= 0.02; }), petits = dd.filter(function (x) { return gros.indexOf(x) < 0; });
+    var parts = B.postes.filter(function (x) { return x.t > 0; }).map(function (x) { return [x.lib, r1_(x.t, 2)]; })
+      .concat(gros.map(function (x) { return ['Déchets · ' + x.lib, r1_(x.t, 2)]; }));
+    if (petits.length) parts.push(['Autres déchets (' + petits.length + ' flux)', r1_(petits.reduce(function (a, x) { return a + x.t; }, 0), 2)]);
+    parts = parts.map(function (p, i) { return [p[0], p[1], cols[i % cols.length]]; });
     if (parts.length > 1) h += img_(camembert({ parts: parts, title: 'Répartition des émissions (t CO₂e)', unite: 't CO₂e', dec: 2, w: 760, h: Math.max(300, 80 + parts.length * 28) }));
     if (B.dechets.length) {
-      h += '<h3 style="margin:4mm 0 2mm;color:#004C46;font-size:12pt">Déchets de l\'évènement</h3><table><tr><th class="l">Flux</th><th>Tonnes</th><th>Part du tonnage</th><th>kg par m² loué</th></tr>' +
-        B.dechets.map(function (x) {
-          return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + fr_(x.qte, 2) + '</td><td>' + pc_(x.qte / B.tonnes) + '</td><td>' + (R.o.surfaceLouee > 0 ? fr_(x.qte * 1000 / R.o.surfaceLouee, 2) : '—') + '</td></tr>';
-        }).join('') + '</table>';
+      var dt = B.dechets.slice().sort(function (x, y) { return y.qte - x.qte; }), surf = R.o.surfaceLouee;
+      h += '<h3 class="t3">Déchets de l\'évènement</h3><table><tr><th class="l">Flux</th><th>Tonnes</th><th>Part du tonnage</th><th>kg par m² loué</th><th>Facteur (kg CO₂e/t)</th><th>t CO₂e</th></tr>' +
+        dt.map(function (x) {
+          return '<tr><td class="l">' + h_(x.lib) + '</td><td>' + fr_(x.qte, 2) + '</td><td>' + pc_(x.qte / B.tonnes) + '</td><td>' + (surf > 0 ? fr_(x.qte * 1000 / surf, 2) : '—') +
+            '</td><td>' + fr_(x.fe, 0) + '</td><td><b>' + fr_(x.t, 2) + '</b></td></tr>';
+        }).join('') +
+        '<tr class="tot"><td class="l">Total</td><td>' + fr_(B.tonnes, 2) + '</td><td>100 %</td><td>' + (surf > 0 ? fr_(B.tonnes * 1000 / surf, 2) : '—') + '</td><td></td><td>' + fr_(B.totalDechets, 2) + '</td></tr></table>';
     }
     var srcs = B.dechets.filter(function (x) { return x.src; }).map(function (x) { return h_(x.lib) + ' : ' + h_(x.src); });
     h += '<div class="muted">Estimation des émissions liées à l\'énergie consommée pendant le salon et au traitement des déchets collectés. ' +
@@ -1056,8 +1069,13 @@
       }).then(function () { return { nom: nom, b64: pdf.output('datauristring').split(',')[1] }; });
     }).finally(function () { if (zone) zone.remove(); });
   }
-  /** Répartit le contenu du rapport en pages A4 (blocs entiers ; tableaux et listes coupés entre deux lignes,
-   *  en-tête de tableau répété ; un titre reste avec ce qui le suit ; « brk » = nouvelle page). */
+  /** Répartit le contenu du rapport en pages A4.
+   *  - un titre (h1, h2, h3) ne reste jamais seul en bas de page : il part avec ce qui le suit ;
+   *  - un court texte d'introduction (liste ou paragraphe sous un titre) suit son graphique ou son tableau sur la page suivante ;
+   *  - une note grise (.muted) reste avec le tableau ou le graphique qu'elle explique ;
+   *  - tableaux et listes : coupés seulement s'ils sont longs, jamais moins de 3 lignes de chaque côté, en-tête de tableau répété ;
+   *    un tableau court ou une liste courte passe en entier sur la page suivante ;
+   *  - « brk » = nouvelle page. */
   function paginer(body, zone, H) {
     var pages = [], cur;
     function nouvelle() {
@@ -1066,48 +1084,89 @@
       zone.appendChild(cur); pages.push(cur);
     }
     function trop() { return cur.offsetHeight > H; }
-    function estTitre(el) { return el && /^H[123]$/.test(el.tagName); }
-    function vide() { return !cur.children.length; }
+    function estTitre(el) { return !!el && /^H[123]$/.test(el.tagName); }
+    function estNote(el) { return !!el && el.tagName === 'DIV' && el.classList.contains('muted'); }
+    function estIntro(el) { // court texte qui annonce le bloc suivant
+      return !!el && ((el.tagName === 'UL' && el.children.length <= 4) || el.tagName === 'P' || (el.classList && el.classList.contains('syn') && el.offsetHeight < H * 0.2));
+    }
+    function decoupable(el) {
+      if (el.tagName === 'TABLE' && !el.classList.contains('kt')) return [].slice.call(el.rows);
+      if (el.tagName === 'UL') return [].slice.call(el.children);
+      return null;
+    }
+    function haut(els) { var t = 0; els.forEach(function (x) { t += x.offsetHeight + 12; }); return t; }
+    /** Éléments en fin de page qui doivent partir avec el : titres, intro sous un titre, et pour une note le bloc qu'elle commente. */
+    function compagnons(el, hEl) {
+      var avec = [], kids = [].slice.call(cur.children), i = kids.length - 1;
+      if (estNote(el) && i >= 0 && !estTitre(kids[i])) {
+        var prev = kids[i];
+        if (prev.tagName === 'TABLE' && !prev.classList.contains('kt') && prev.rows.length > 7) {
+          // long tableau : on n'emporte que ses 2 dernières lignes (en-tête répété)
+          var rows = [].slice.call(prev.rows), tete = rows[0].querySelector('th') ? rows[0] : null;
+          var suite = prev.cloneNode(false), tb = document.createElement('tbody'); suite.appendChild(tb);
+          if (tete) tb.appendChild(tete.cloneNode(true));
+          rows.slice(-2).forEach(function (r) { tb.appendChild(r); });
+          avec.unshift(suite);
+          return avec;
+        }
+        avec.unshift(prev); i--;
+      }
+      if (i >= 0 && estIntro(kids[i]) && i >= 1 && estTitre(kids[i - 1])) { avec.unshift(kids[i]); i--; }
+      while (i >= 0 && estTitre(kids[i])) { avec.unshift(kids[i]); i--; }
+      // ne jamais vider la page, ni emporter plus qu'une page
+      if (i < 0 || haut(avec) + (hEl || 0) > H) return [];
+      avec.forEach(function (x) { if (x.parentNode === cur) cur.removeChild(x); });
+      return avec;
+    }
+    function versSuivante(el, avec) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      nouvelle();
+      avec.forEach(function (x) { x.style.marginTop = cur.children.length ? '' : '0'; cur.appendChild(x); });
+      file.unshift(el);
+    }
     nouvelle();
     var file = [].slice.call(body.children);
     while (file.length) {
       var el = file.shift();
-      if (el.classList && el.classList.contains('brk') && !vide()) nouvelle();
-      if (vide() && /^H[12]$/.test(el.tagName)) el.style.marginTop = '0';
+      if (el.classList && el.classList.contains('brk') && cur.children.length) nouvelle();
+      if (!cur.children.length && /^H[123]$/.test(el.tagName)) el.style.marginTop = '0';
       cur.appendChild(el);
       if (!trop()) continue;
-      // découpable : tableau (hors tuiles) ou liste
-      var lignes = el.tagName === 'TABLE' && !el.classList.contains('kt') ? [].slice.call(el.rows)
-        : el.tagName === 'UL' ? [].slice.call(el.children) : null;
+      var seul = cur.children.length === 1;
+      if (seul && !decoupable(el)) continue; // bloc plus haut qu'une page : laissé tel quel (rare)
+      var lignes = decoupable(el);
       if (lignes && lignes.length > 1) {
         var tete = el.tagName === 'TABLE' && lignes[0].querySelector('th') ? lignes[0] : null;
         var corps = lignes.filter(function (r) { return r !== tete; });
+        var mini = el.tagName === 'TABLE' ? 3 : 2;
+        // court (tient sur une page) : passe en entier sur la page suivante plutôt que d'être coupé
+        var court = el.offsetHeight <= H * 0.9 && corps.length <= (el.tagName === 'TABLE' ? 10 : 4);
+        if (!seul && court) { var h0 = el.offsetHeight; el.remove(); versSuivante(el, compagnons(el, h0)); continue; }
         var conteneur = el.tagName === 'TABLE' ? (el.tBodies[0] || el) : el;
         corps.forEach(function (r) { r.remove(); });
         var mis = 0;
         while (mis < corps.length) { conteneur.appendChild(corps[mis]); if (trop()) { corps[mis].remove(); break; } mis++; }
-        if (mis < 2 && corps.length > 2) { // trop peu de place : tout sur la page suivante
-          corps.slice(0, mis).forEach(function (r) { r.remove(); }); mis = 0;
-        }
         if (mis >= corps.length) continue;
+        if (corps.length - mis < mini) { // pas de fin de tableau ou de liste orpheline
+          var garder = Math.max(0, corps.length - mini);
+          corps.slice(garder, mis).forEach(function (r) { r.remove(); }); mis = Math.min(mis, garder);
+        }
+        if (mis < mini) { // trop peu de place : tout sur la page suivante
+          corps.slice(0, mis).forEach(function (r) { r.remove(); });
+          corps.forEach(function (r) { conteneur.appendChild(r); });
+          if (seul) continue;
+          var h1 = el.offsetHeight; el.remove(); versSuivante(el, compagnons(el, h1)); continue;
+        }
         var suite = el.cloneNode(false);
         if (el.tagName === 'TABLE') { var tb = document.createElement('tbody'); suite.appendChild(tb); if (tete) tb.appendChild(tete.cloneNode(true)); corps.slice(mis).forEach(function (r) { tb.appendChild(r); }); }
         else corps.slice(mis).forEach(function (r) { suite.appendChild(r); });
-        if (!mis) { el.remove(); var avant = cur, t0 = cur.lastElementChild; nouvelle(); if (estTitre(t0) && avant.children.length > 1) { avant.removeChild(t0); t0.style.marginTop = '0'; cur.appendChild(t0); } }
-        else nouvelle();
+        nouvelle();
         file.unshift(suite);
         continue;
       }
-      // bloc entier sur la page suivante (avec son titre)
-      if (cur.children.length > 1) {
-        el.remove();
-        var prec = cur.lastElementChild, avec = [];
-        if (estTitre(prec) && cur.children.length > 1) { prec.remove(); avec.push(prec); }
-        nouvelle();
-        avec.forEach(function (x) { x.style.marginTop = '0'; cur.appendChild(x); });
-        file.unshift(el);
-      }
-      // sinon : bloc plus haut qu'une page, laissé tel quel (rare)
+      // bloc entier (graphique, tuiles, note…) sur la page suivante, avec son titre / son introduction
+      var h2 = el.offsetHeight; el.remove();
+      versSuivante(el, compagnons(el, h2));
     }
     pages = pages.filter(function (p) { return p.children.length; });
     pages.forEach(function (p) { var f = p.firstElementChild; if (f) f.style.marginTop = '0'; });
