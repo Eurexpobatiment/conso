@@ -639,7 +639,14 @@
       if (+d.slice(0, 4) === P.annee) { var mo = mois[+d.slice(5, 7) - 1]; mo.dju += j.dju; mo.djf += j.djf; mo.n++; }
       jours.push({ date: d, tx: meteo[d].tx, tn: meteo[d].tn, tmoy: j.tmoy, dju: j.dju, djf: j.djf, src: meteo[d].src });
     });
-    return { mois: mois, derniers: jours.slice(-45).reverse(), dernierJour: jours.length ? jours[jours.length - 1].date : '' };
+    // DJU / DJF mensuels de toutes les années dont on a la météo jour par jour (mêmes bases que les réglages)
+    var annees = {};
+    jours.forEach(function (j) {
+      var a = j.date.slice(0, 4), m = +j.date.slice(5, 7) - 1;
+      if (!annees[a]) { annees[a] = []; for (var k = 0; k < 12; k++) annees[a].push({ dju: 0, djf: 0, n: 0, nj: new Date(+a, k + 1, 0).getDate() }); }
+      var x = annees[a][m]; x.dju += j.dju; x.djf += j.djf; x.n++;
+    });
+    return { mois: mois, annees: annees, derniers: jours.slice(-45).reverse(), dernierJour: jours.length ? jours[jours.length - 1].date : '' };
   }
   function salonDansAnnee_(s, annee) {
     var a = String(annee);

@@ -1,6 +1,7 @@
 /* Fonctions Firebase de l'appli Consommations halls (Eurexpo), à la place des scripts Google :
  *  - conso-api (HTTP) : appelée par l'appli
- *      { action: 'meteo' }                          → récupère chez Météo-France (DPClim) les jours manquants de l'année
+ *      { action: 'meteo' [, annee] }                → récupère chez Météo-France (DPClim) les jours manquants de l'année
+ *                                                     (année de suivi, ou année précédente demandée pour les DJU / DJF)
  *      { action: 'fusionsolar', type, date }        → production PV du hall 4.3 (FusionSolar) : type = jour | mois | temps_reel | stations
  *    Accès : appareil qui a donné le code des réglages (jeton Firebase + ConsoSessions, comme les règles Firestore) ;
  *    jeton App Check vérifié s'il est présent (obligatoire quand REQUIRE_APP_CHECK=1).
@@ -39,25 +40,31 @@ async function meteoConnue(annee) {
   if (s2.exists) Object.assign(m, s2.data().j || {});
   return m;
 }
-async function majMeteo() {
+async function majMeteo(anneeDemandee) {
   const cle = (process.env.METEO_CLE || '').trim();
   if (!cle) throw new Error('Clé API Météo-France absente (secret meteo-cle).');
   const ps = await db.doc('ConsoConfig/params').get(), p = (ps.exists && ps.data().p) || {};
-  const annee = Number(p.Annee) || +auj().slice(0, 4), station = String(p.MeteoStation || '69029001');
+  const station = String(p.MeteoStation || '69029001');
+  // année demandée par l'appli (années précédentes, pour les DJU / DJF), sinon l'année de suivi
+  const ad = Number(anneeDemandee), anCour = +auj().slice(0, 4);
+  if (anneeDemandee != null && !(ad >= 2000 && ad <= anCour)) throw new Error('Année invalide : ' + anneeDemandee);
+  const annee = ad || Number(p.Annee) || anCour;
   const meteo = await meteoConnue(annee);
   const hier = jourNum(auj()) - 1, d0 = jourNum(annee + '-01-01'), d1 = Math.min(hier, jourNum(annee + '-12-31'));
   let premier = -1;
   for (let d = d0; d <= d1; d++) { const x = meteo[jourIso(d)]; if (!x || nombre(x.tx) === null || nombre(x.tn) === null) { premier = d; break; } }
   const etat = db.doc('ConsoMeteo/etat');
-  if (premier < 0) { await etat.set({ maj: maintenant(), message: 'Météo déjà à jour.' }); return { ajoutes: 0, message: 'Météo déjà à jour.' }; }
+  if (premier < 0) { const message = 'Météo ' + annee + ' déjà complète.'; if (!ad) await etat.set({ maj: maintenant(), message }); return { annee, ajoutes: 0, message }; }
   const deb = Math.max(d0, premier - 3); // on reprend 3 jours avant (données consolidées parfois corrigées)
-  const jours = await dpclim(cle, station, jourIso(deb), jourIso(d1));
+  // commandes Météo-France de 6 mois au plus
+  let jours = [];
+  for (let a = deb; a <= d1; a += 183) jours = jours.concat(await dpclim(cle, station, jourIso(a), jourIso(Math.min(d1, a + 182))));
   const j = {};
   jours.forEach(x => { if (x.tx !== null && x.tn !== null && x.date.slice(0, 4) === String(annee)) j[x.date] = { tx: x.tx, tn: x.tn, src: 'Météo-France' }; });
   if (Object.keys(j).length) await db.doc('ConsoMeteo/' + annee).set({ j }, { merge: true });
   const message = Object.keys(j).length + ' jour(s) récupéré(s) de Météo-France (' + jourIso(deb) + ' → ' + jourIso(d1) + ').';
-  await etat.set({ maj: maintenant(), message });
-  return { ajoutes: Object.keys(j).length, message };
+  if (!ad) await etat.set({ maj: maintenant(), message });
+  return { annee, ajoutes: Object.keys(j).length, message };
 }
 async function dpclim(cle, station, d1, d2) {
   const h = { apikey: cle, accept: '*/*' };
@@ -152,7 +159,7 @@ functions.http('api', async (req, res) => {
     await verifier(req);
     const b = req.body || {};
     let data;
-    if (b.action === 'meteo') data = await majMeteo();
+    if (b.action === 'meteo') data = await majMeteo(b.annee);
     else if (b.action === 'fusionsolar') data = await fusionsolar(String(b.type || 'jour'), b.date, b.station);
     else return res.status(400).json({ ok: false, erreur: 'Action inconnue.' });
     res.json({ ok: true, data });

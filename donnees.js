@@ -163,7 +163,7 @@
     else document.addEventListener('DOMContentLoaded', function () { document.body.classList.toggle('ro', lecture); });
   }
   var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveHalls', 'saveCorr', 'saveLignes',
-    'saveMeteoJour', 'majMeteo', 'installerMajMeteoQuotidienne', 'pvEnregistrer', 'pvSupprimerIndispo', 'chImporterCharte', 'fbCleMeteo'];
+    'saveMeteoJour', 'majMeteo', 'majMeteoAnnee', 'installerMajMeteoQuotidienne', 'pvEnregistrer', 'pvSupprimerIndispo', 'chImporterCharte', 'fbCleMeteo'];
   function refusLecture() { return Promise.reject(new Error('Consultation seule : seul le responsable peut modifier cette appli.')); }
 
   function ensureAuth() {
@@ -385,6 +385,16 @@
           if (!e.absente) throw e;
           return script('majMeteo', []).then(function (r) { return relireServeur().then(function () { return r; }); });
         });
+    },
+    /* Météo d'une année précédente (DJU / DJF mensuels) : fonction Firebase seulement */
+    majMeteoAnnee: function (annee) {
+      return prets().then(function () { return fonction({ action: 'meteo', annee: Number(annee) }); }).then(function (r) {
+        if (!r || String(r.annee) !== String(annee)) throw new Error('La fonction Firebase conso-api est à redéployer (Cloud Shell, voir functions/conso-api/LISEZMOI.md) pour récupérer les années précédentes.');
+        return relireMeteo().then(function () { return r; });
+      }, function (e) {
+        if (e.absente) throw new Error('Fonction Firebase conso-api injoignable : les années précédentes ne passent pas par le script Google.');
+        throw e;
+      });
     },
     pvEnregistrer: function (p) { return script('pvEnregistrer', [p]).then(function (r) { return relireServeur().then(function () { return r; }); }); },
     pvSupprimerIndispo: function (k) { return script('pvSupprimerIndispo', [k]).then(function (r) { return relireServeur().then(function () { return r; }); }); }

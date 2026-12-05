@@ -206,7 +206,7 @@ body.ro #pSalon .form .cap{display:none}
         <div class="chartbox tall" id="chSalonsEG"></div>
       </div>
       <div class="card">
-        <h2>DJU mensuels</h2>
+        <h2>DJU / DJF mensuels</h2>
         <div class="legend" id="djuLegend"></div>
         <div class="chartbox" id="chDJU"></div>
       </div>
@@ -263,7 +263,7 @@ body.ro #pSalon .form .cap{display:none}
         <span class="spacer"></span>
         <button class="btn primary" id="btnMeteo">Mettre à jour</button>
       </div>
-      <div class="row small" style="margin-top:10px"><button class="btn sm" id="btnTrigger">Activer la mise à jour automatique (chaque matin)</button></div>
+      <div class="row small" style="margin-top:10px"><button class="btn sm" id="btnMeteoAnnees" title="Récupère chez Météo-France les jours manquants des 3 années précédentes, pour recalculer leurs DJU et DJF avec les bases des Réglages">Compléter les années précédentes</button><button class="btn sm" id="btnTrigger">Activer la mise à jour automatique (chaque matin)</button></div>
     </div>
     <div class="card">
       <b>Saisie manuelle d'un jour</b>
@@ -704,32 +704,57 @@ function renderCharts(){
   box.onmouseleave=hideTip; box.onclick=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r!=null)openSalon(ss[+r].id)};
   }
   })();
-  // ---- DJU mensuels (lignes)
-  var years={}, cur=B.params.annee, mois=['J','F','M','A','M','J','J','A','S','O','N','D'], moisL=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-  B.hist.forEach(function(h){(years[h.annee]=years[h.annee]||Array(12).fill(null))[h.mois-1]=h.dju});
-  years[cur]=B.meteo.mois.map(function(m){return m.n?Math.round(m.dju*10)/10:null});
-  var ys=Object.keys(years).map(Number).sort().slice(-4), cols=['--s4','--s3','--s2','--s1'].slice(4-ys.length);
-  $('djuLegend').innerHTML=ys.map(function(y,i){return '<span><i style="background:var('+cols[i]+')"></i>'+y+'</span>'}).join('');
-  var bx=$('chDJU'), W2=bx.clientWidth||600, H2=300, L2=40, T2=10, B2=24, pw2=W2-L2-10, ph2=H2-T2-B2;
-  var all=[];ys.forEach(function(y){years[y].forEach(function(v){if(v!=null)all.push(v)})});
-  var t2=ticks(Math.min(0,Math.min.apply(null,all)),Math.max.apply(null,all),5), y0=t2[0], y1=t2[t2.length-1];
-  var XX=function(i){return L2+(i+0.5)*pw2/12}, YY=function(v){return T2+(y1-v)/(y1-y0)*ph2}, g2='';
-  t2.forEach(function(t){g2+='<line class="grid" x1="'+L2+'" x2="'+(W2-10)+'" y1="'+YY(t)+'" y2="'+YY(t)+'"'+(t===0?' style="stroke:var(--line-2)"':'')+'/><text x="'+(L2-6)+'" y="'+(YY(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
+  // ---- DJU / DJF mensuels : DJU au-dessus de l'axe, DJF en dessous (en miroir)
+  var DM=djMois(), cur=B.params.annee, mois=['J','F','M','A','M','J','J','A','S','O','N','D'], moisL=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+  var ys=DM.ys.slice(-4), cols=['--s4','--s3','--s2','--s1'].slice(4-ys.length);
+  $('djuLegend').innerHTML=ys.map(function(y,i){return '<span><i style="background:var('+cols[i]+')"></i>'+y+'</span>'}).join('')+
+    '<span class="muted" style="margin-left:auto">DJU base '+fmt(B.params.baseDJU,0)+' °C · DJF seuil '+fmt(B.params.seuilDJF,0)+' °C · pointillés : mois en cours</span>';
+  var bx=$('chDJU'), W2=bx.clientWidth||600, L2=44, T2=10, pw2=W2-L2-10, hU=190, gap=22, hD=100, H2=T2+hU+gap+hD+24;
+  var vu=[0],vd=[0];ys.forEach(function(y){DM.a[y].forEach(function(m){if(m.dju!=null)vu.push(m.dju);if(m.djf!=null)vd.push(m.djf)})});
+  var tu=ticks(0,Math.max.apply(null,vu)||1,4), mu=tu[tu.length-1], td=ticks(0,Math.max(5,Math.max.apply(null,vd)),2), md=td[td.length-1];
+  var yD0=T2+hU+gap;
+  var XX=function(i){return L2+(i+0.5)*pw2/12}, YU=function(v){return T2+(mu-v)/mu*hU}, YD=function(v){return yD0+v/md*hD}, g2='';
+  tu.forEach(function(t){g2+='<line class="grid" x1="'+L2+'" x2="'+(W2-10)+'" y1="'+YU(t)+'" y2="'+YU(t)+'"'+(t===0?' style="stroke:var(--line-2)"':'')+'/><text x="'+(L2-6)+'" y="'+(YU(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
+  td.forEach(function(t){g2+='<line class="grid" x1="'+L2+'" x2="'+(W2-10)+'" y1="'+YD(t)+'" y2="'+YD(t)+'"'+(t===0?' style="stroke:var(--line-2)"':'')+'/><text x="'+(L2-6)+'" y="'+(YD(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
+  g2+='<text x="'+(L2+4)+'" y="'+(T2+10)+'" style="font-weight:600">DJU · chauffage</text><text x="'+(L2+4)+'" y="'+(yD0+hD-4)+'" style="font-weight:600">DJF · rafraîchissement</text>';
   mois.forEach(function(m,i){g2+='<text x="'+XX(i)+'" y="'+(H2-6)+'" text-anchor="middle">'+m+'</text>'});
-  ys.forEach(function(y,k){var c=cssv(cols[k]),d='',pen=false;years[y].forEach(function(v,i){if(v==null){pen=false;return}d+=(pen?'L':'M')+XX(i).toFixed(1)+' '+YY(v).toFixed(1);pen=true});
-    g2+='<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+(y===cur?2.5:2)+'" stroke-linejoin="round" stroke-linecap="round"/>';
-    if(y===cur)years[y].forEach(function(v,i){if(v!=null)g2+='<circle cx="'+XX(i)+'" cy="'+YY(v)+'" r="4" fill="'+c+'" stroke="'+cssv('--surface')+'" stroke-width="2"/>'})});
-  g2+='<line id="djuX" x1="0" x2="0" y1="'+T2+'" y2="'+(T2+ph2)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L2+'" y="0" width="'+pw2+'" height="'+H2+'" fill="transparent" id="djuHit"/>';
+  function courbe(y,k,cle,Y){var c=cssv(cols[k]),pts=[],o='';
+    DM.a[y].forEach(function(m,i){if(m[cle]!=null)pts.push({i:i,v:m[cle],part:m.part})});
+    for(var q=1;q<pts.length;q++){var a=pts[q-1],b=pts[q];if(b.i!==a.i+1)continue;
+      o+='<line x1="'+XX(a.i).toFixed(1)+'" y1="'+Y(a.v).toFixed(1)+'" x2="'+XX(b.i).toFixed(1)+'" y2="'+Y(b.v).toFixed(1)+'" stroke="'+c+'" stroke-width="'+(y===cur?2.5:2)+'" stroke-linecap="round"'+(b.part?' stroke-dasharray="4 4"':'')+'/>'}
+    if(y===cur)pts.forEach(function(p){o+='<circle cx="'+XX(p.i)+'" cy="'+Y(p.v)+'" r="'+(p.part?3:4)+'" fill="'+(p.part?cssv('--surface'):c)+'" stroke="'+(p.part?c:cssv('--surface'))+'" stroke-width="2"/>'});
+    return o}
+  ys.forEach(function(y,k){g2+=courbe(y,k,'dju',YU)+courbe(y,k,'djf',YD)});
+  g2+='<line id="djuX" x1="0" x2="0" y1="'+T2+'" y2="'+(yD0+hD)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L2+'" y="0" width="'+pw2+'" height="'+H2+'" fill="transparent" id="djuHit"/>';
+  bx.style.height=H2+'px';
   bx.innerHTML='<svg viewBox="0 0 '+W2+' '+H2+'" height="'+H2+'">'+g2+'</svg>';
   var hit=$('djuHit'), xl=$('djuX');
-  hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),i=Math.max(0,Math.min(11,Math.floor((e.clientX-r.left)*W2/r.width-L2)/(pw2/12)|0));
+  hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),i=Math.max(0,Math.min(11,Math.floor(((e.clientX-r.left)*W2/r.width-L2)/(pw2/12))));
     xl.setAttribute('x1',XX(i));xl.setAttribute('x2',XX(i));xl.style.display='';
-    showTip(e,'<b>'+moisL[i]+'</b>'+ys.slice().reverse().map(function(y){var k=ys.indexOf(y);return '<i style="background:var('+cols[k]+')"></i>'+y+' : '+(years[y][i]==null?'—':fmt(years[y][i]))}).join('<br>'))};
+    showTip(e,'<b>'+moisL[i]+'</b>'+ys.slice().reverse().map(function(y){var k=ys.indexOf(y),m=DM.a[y][i];
+      return '<i style="background:var('+cols[k]+')"></i>'+y+' : DJU '+(m.dju==null?'—':fmt(m.dju,0))+' · DJF '+(m.djf==null?'—':fmt(m.djf,0))+
+        (m.part?' <span class="muted">(en cours, '+m.n+' j sur '+m.nj+')</span>':m.src==='classeur'?' <span class="muted">(DJU du classeur)</span>':'')}).join('<br>'))};
   hit.onmouseleave=function(){xl.style.display='none';hideTip()};
   renderSite();renderKwhM2();renderElecPV();
 }
 // ---- barres empilées par mois : élec Enedis du site + PV autoconsommé (parkings, hall 4.3)
 var EPV={an:null,data:null,enc:false};
+/** DJU / DJF mensuels par année : météo jour par jour (bases des réglages) ; à défaut, DJU mensuels du classeur
+ *  (ramenés à 0 s'ils sont négatifs et que les négatifs ne sont pas autorisés), DJF inconnus. */
+function djMois(){
+  var P=B.params, A=(B.meteo&&B.meteo.annees)||{}, H={}, neg=P.djuNegatifs==='OUI', out={};
+  (B.hist||[]).forEach(function(h){(H[h.annee]=H[h.annee]||{})[h.mois]=h.dju});
+  var ys={};Object.keys(A).concat(Object.keys(H)).forEach(function(y){ys[+y]=1});ys[P.annee]=1;
+  var auj=today(), am=auj.slice(0,7);
+  Object.keys(ys).map(Number).forEach(function(y){
+    out[y]=[];for(var i=0;i<12;i++){var d=A[y]&&A[y][i], nj=new Date(y,i+1,0).getDate(), ym=y+'-'+('0'+(i+1)).slice(-2), h=H[y]&&H[y][i+1];
+      var r={dju:null,djf:null,n:d?d.n:0,nj:nj,part:false,src:''};
+      if(d&&d.n&&(d.n>=nj||ym>=am||!isNum(h))){r.dju=Math.round(d.dju*10)/10;r.djf=Math.round(d.djf*10)/10;r.src='meteo';r.part=d.n<nj}
+      else if(isNum(h)){r.dju=Math.round((neg?h:Math.max(0,h))*10)/10;r.src='classeur'}
+      out[y].push(r)}
+  });
+  return {ys:Object.keys(out).map(Number).sort(),a:out};
+}
 function renderElecPV(){
   var bx=$('chElecPV'); if(!bx||!B)return;
   var an=String(B.params.annee), pvd=(typeof PV!=='undefined'&&PV&&PV.data&&PV.data.annee)||null;
@@ -1182,16 +1207,28 @@ function renderMeteo(){
   $('mInfo').innerHTML='Dernier jour connu : <b>'+dfr(m.dernierJour)+'</b> · dernière mise à jour : '+esc(p.meteoMaj||'—')+(p.meteoCleOk?'':' · <span class="neg">clé API absente (Réglages)</span>');
   $('mDate').value=$('mDate').value||addDays(today(),-1);
   var mois=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-  var hist={}; B.hist.forEach(function(h){(hist[h.annee]=hist[h.annee]||{})[h.mois]=h.dju});
-  var hy=Object.keys(hist).sort().reverse();
-  $('mMois').innerHTML='<table><thead><tr><th>Mois</th><th>Jours</th><th>DJU '+p.annee+'</th><th>DJF '+p.annee+'</th>'+hy.map(function(y){return '<th>DJU '+y+'</th>'}).join('')+'</tr></thead><tbody>'+
-    m.mois.map(function(x,i){return '<tr><td>'+mois[i]+'</td><td>'+(x.n||'—')+'</td><td>'+(x.n?fmt(x.dju):'—')+'</td><td>'+(x.n?fmt(x.djf):'—')+'</td>'+hy.map(function(y){return '<td class="muted">'+fmt(hist[y][i+1])+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
+  var DM=djMois(), hy=DM.ys.filter(function(y){return y!==p.annee}).reverse().slice(0,3);
+  var cel=function(r,k){return r[k]==null?'—':fmt(r[k])};
+  $('mMois').innerHTML='<table><thead><tr><th>Mois</th><th>Jours</th><th>DJU '+p.annee+'</th><th>DJF '+p.annee+'</th>'+hy.map(function(y){return '<th>DJU '+y+'</th><th>DJF '+y+'</th>'}).join('')+'</tr></thead><tbody>'+
+    m.mois.map(function(x,i){return '<tr><td>'+mois[i]+'</td><td>'+(x.n||'—')+'</td><td>'+(x.n?fmt(x.dju):'—')+'</td><td>'+(x.n?fmt(x.djf):'—')+'</td>'+hy.map(function(y){var r=DM.a[y][i];return '<td class="muted"'+(r.src==='classeur'?' title="DJU mensuel du classeur (pas de météo jour par jour)"':'')+'>'+cel(r,'dju')+(r.src==='classeur'?'*':'')+'</td><td class="muted">'+cel(r,'djf')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>'+
+    (hy.some(function(y){return DM.a[y].some(function(r){return r.src==='classeur'})})?'<div class="small muted" style="margin-top:6px">* DJU mensuel du classeur, sans météo jour par jour : DJF inconnus. « Compléter les années précédentes » les recalcule.</div>':'');
   $('mJours').innerHTML='<table><thead><tr><th>Date</th><th>Tmax</th><th>Tmin</th><th>Tmoy</th><th>DJU</th><th>Source</th></tr></thead><tbody>'+
     m.derniers.map(function(d){return '<tr><td>'+dfr(d.date)+'</td><td>'+fmt(d.tx)+'</td><td>'+fmt(d.tn)+'</td><td>'+fmt(d.tmoy,2)+'</td><td>'+fmt(d.dju,2)+'</td><td class="small muted">'+esc(d.src)+'</td></tr>'}).join('')+'</tbody></table>';
 }
 $('btnMeteo').onclick=function(){
   var b=this;b.disabled=true;b.textContent='Interrogation de Météo-France…';
   run('majMeteo').then(function(r){toast(r.message);return load()}).catch(function(e){toast(errMsg(e),1)}).then(function(){b.disabled=false;b.textContent='Mettre à jour'});
+};
+$('btnMeteoAnnees').onclick=function(){
+  var b=this, cur=B.params.annee, A=(B.meteo&&B.meteo.annees)||{}, ans=[cur-3,cur-2,cur-1].filter(function(y){var a=A[y];return !a||a.some(function(m){return m.n<m.nj})});
+  if(!ans.length){toast('Années '+(cur-3)+' à '+(cur-1)+' déjà complètes');return}
+  b.disabled=true;var faits=[];
+  (function suivant(){
+    if(!ans.length){b.disabled=false;b.textContent='Compléter les années précédentes';toast(faits.join(' · '));load();return}
+    var y=ans.shift();b.textContent='Météo-France : '+y+'…';
+    run('majMeteoAnnee',y).then(function(r){faits.push(y+' : '+r.ajoutes+' j');suivant()})
+      .catch(function(e){b.disabled=false;b.textContent='Compléter les années précédentes';toast(errMsg(e),1);if(faits.length)load()});
+  })();
 };
 $('btnTrigger').onclick=function(){run('installerMajMeteoQuotidienne').then(function(m){toast(m)}).catch(function(e){toast(errMsg(e),1)})};
 $('btnMeteoJour').onclick=function(){
