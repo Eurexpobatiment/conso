@@ -62,7 +62,10 @@
       baseDJU: num_(p.BaseDJU) === '' ? 18 : num_(p.BaseDJU),
       seuilDJF: num_(p.SeuilDJF) === '' ? 25 : num_(p.SeuilDJF),
       coeffPrev: n0_(p.CoeffPrev),
-      djuMini: num_(p.DJUmini) === '' ? -10 : num_(p.DJUmini),
+      djuMini: num_(p.DJUmini) === '' ? 2 : num_(p.DJUmini),
+      // prévision : socle (kWh/m²/jour) + chauffage (kWh/m²/DJU) + rafraîchissement (kWh/m²/DJF), calés sur les salons mesurés (AUTO) ou saisis (MANUEL)
+      prevMode: String(p.PrevMode || 'AUTO').toUpperCase() === 'MANUEL' ? 'MANUEL' : 'AUTO',
+      prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
       djuNegatifs: String(p.DJUnegatifs || 'OUI').toUpperCase() === 'NON' ? 'NON' : 'OUI',
       confortMin: num_(p.ConfortMin), confortMax: num_(p.ConfortMax),
       meteoStation: String(p.MeteoStation || '69029001'),
@@ -515,11 +518,14 @@
     o.pvSite = o.pvParking + o.pvHall;
     o.elecGaz = o.elec + n0_(s.gaz);
     o.parcGaz = n0_(s.elecParc) + n0_(s.gazSite === undefined ? s.gaz : s.gazSite);   // énergie du site : gaz entier, même s'il est partagé
-    var djuC = 0, djf = 0, jm = 0;
+    var djuC = 0, djf = 0, jm = 0, djuP = 0, djfP = 0;
     if (o.jours) {
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {
         var m = meteo[isoFromDayNum_(d)];
-        if (m) { var j = djuJour_(m, P); djuC += j.dju; djf += j.djf; jm++; }
+        if (m) {
+          var j = djuJour_(m, P); djuC += j.dju; djf += j.djf; jm++;
+          djuP += Math.max(0, P.baseDJU - j.tmoy); djfP += Math.max(0, j.tmoy - P.seuilDJF);   // pour la prévision : jamais négatifs
+        }
       }
     }
     o.joursMeteo = jm;
@@ -532,8 +538,10 @@
     o.cvcGaz = o.cvc + n0_(s.gaz);
     o.kwhM2JourCvc = (o.surfaceLouee && o.jours) ? o.cvcGaz * 1000 / o.surfaceLouee / o.jours : '';
     o.kwhM2DJU = (ok && o.surfaceLouee && o.jours && o.djuJour !== 0) ? o.cvcGaz * 1000 / o.surfaceLouee / o.jours / o.djuJour : 'n.s.';
-    o.prevision = ok ? P.coeffPrev * o.djuJour * o.surfaceLouee * o.jours / 1000 : 'n.s.';
-    o.ecart = (typeof o.prevision === 'number' && o.prevision > 0) ? o.cvcGaz / o.prevision - 1 : '';
+    // variables de la prévision : DJU et DJF positifs par jour (DJU forcés : pris tels quels, plafonnés à 0)
+    var meteoOk = o.jours && (s.djuForces !== '' || jm === o.jours);
+    o.prevX = meteoOk && o.surfaceLouee ? { dju: (s.djuForces !== '' ? Math.max(0, s.djuForces) : djuP) / o.jours, djf: djfP / o.jours } : null;
+    appliquerPrev_(o, P.modele || modeleManuel_(P));
     if (s.elecMontage !== '' && s.joursMontage !== '') {
       o.horsTalon = s.elecMontage - o.elec - P.talon * s.joursMontage;
       o.pctHorsTalon = s.elecMontage ? o.horsTalon / s.elecMontage : '';
@@ -541,6 +549,68 @@
     o.lignesSaisies = ag.lignesSaisies; o.lignesIncompletes = ag.lignesIncompletes; o.negatifs = ag.negatifs;
     o.temp = tempSalon_(s, T, P);
     return o;
+  }
+  /* ---------- prévision : socle + chauffage + rafraîchissement ---------- */
+  function modeleManuel_(P) { return { a: P.prevSocle, b: P.coeffPrev, c: P.prevClim, source: 'MANUEL' }; }
+  function appliquerPrev_(o, Mo) {
+    o.prevDetail = null;
+    if (!o.prevX || !(Mo.a || Mo.b || Mo.c)) { o.prevision = 'n.s.'; o.ecart = ''; return; }
+    var k = o.surfaceLouee * o.jours / 1000;
+    o.prevDetail = { socle: Mo.a * k, chauffage: Mo.b * o.prevX.dju * k, clim: Mo.c * o.prevX.djf * k };
+    o.prevision = o.prevDetail.socle + o.prevDetail.chauffage + o.prevDetail.clim;
+    o.ecart = o.prevision > 0 ? o.cvcGaz / o.prevision - 1 : '';
+  }
+  /** Moindres carrés sur les colonnes retenues (a, b, c ≥ 0 : on garde la meilleure combinaison sans coefficient négatif). */
+  function ajuster_(pts, avecClim) {
+    var cols = [[0], [1], [0, 1]];
+    if (avecClim) cols = cols.concat([[2], [0, 2], [1, 2], [0, 1, 2]]);
+    var X = function (p) { return [1, p.x1, p.x2]; }, best = null;
+    cols.forEach(function (cs) {
+      var k = cs.length, A = [], y = [];
+      for (var i = 0; i < k; i++) { A.push([]); for (var j = 0; j < k; j++) A[i].push(0); y.push(0); }
+      pts.forEach(function (p) { var x = X(p); for (var i = 0; i < k; i++) { y[i] += x[cs[i]] * p.y; for (var j = 0; j < k; j++) A[i][j] += x[cs[i]] * x[cs[j]]; } });
+      // Gauss
+      for (var c = 0; c < k; c++) {
+        var piv = c; for (var r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+        if (Math.abs(A[piv][c]) < 1e-12) return;
+        var t = A[c]; A[c] = A[piv]; A[piv] = t; t = y[c]; y[c] = y[piv]; y[piv] = t;
+        for (var r2 = 0; r2 < k; r2++) if (r2 !== c) { var f = A[r2][c] / A[c][c]; for (var j2 = c; j2 < k; j2++) A[r2][j2] -= f * A[c][j2]; y[r2] -= f * y[c]; }
+      }
+      var co = [0, 0, 0];
+      for (var i2 = 0; i2 < k; i2++) { co[cs[i2]] = y[i2] / A[i2][i2]; if (co[cs[i2]] < 0) return; }
+      var sse = 0; pts.forEach(function (p) { var x = X(p), e = p.y - (co[0] + co[1] * x[1] + co[2] * x[2]); sse += e * e; });
+      if (!best || sse < best.sse - 1e-12) best = { a: co[0], b: co[1], c: co[2], sse: sse, k: k };
+    });
+    return best;
+  }
+  /** Cale le modèle sur les salons terminés et complets (toutes années). */
+  function calerModele_(calc, P) {
+    var auj = aujourdhui();
+    var pts = [];
+    calc.forEach(function (s) {
+      var o = s.ind;
+      if (!o || !o.prevX || !(o.cvcGaz > 0) || o.lignesIncompletes || !s.fin || s.fin >= auj) return;
+      if (s.fige === 'OUI' ? (s.fCVC === '' || s.fCVC === null || s.fCVC === undefined) : !o.lignesSaisies) return;
+      pts.push({ id: s.id, salon: s.salon, y: o.cvcGaz * 1000 / o.surfaceLouee / o.jours, x1: o.prevX.dju, x2: o.prevX.djf });
+    });
+    var res = { source: 'AUTO', n: pts.length, exclus: [], ok: false };
+    if (pts.length < 6) return res;
+    var nClim = pts.filter(function (p) { return p.x2 > 0.05; }).length, avecClim = nClim >= 3;
+    var f = ajuster_(pts, avecClim);
+    if (!f) return res;
+    // un passage pour écarter les salons très atypiques (résidu > 2,5 écarts-types)
+    var sig = Math.sqrt(f.sse / Math.max(1, pts.length - f.k));
+    var garde = pts.filter(function (p) { return Math.abs(p.y - (f.a + f.b * p.x1 + f.c * p.x2)) <= 2.5 * sig; });
+    if (garde.length < pts.length && garde.length >= 6) {
+      var f2 = ajuster_(garde, avecClim);
+      if (f2) { res.exclus = pts.filter(function (p) { return garde.indexOf(p) < 0; }).map(function (p) { return p.salon; }); f = f2; pts = garde; }
+    }
+    var moy = pts.reduce(function (t, p) { return t + p.y; }, 0) / pts.length, sst = 0;
+    pts.forEach(function (p) { sst += (p.y - moy) * (p.y - moy); });
+    res.a = f.a; res.b = f.b; res.c = f.c; res.n = pts.length; res.nClim = nClim; res.avecClim = avecClim;
+    res.r2 = sst > 0 ? 1 - f.sse / sst : '';
+    res.ok = true;
+    return res;
   }
   function groupReleves_(releves) {
     var g = {};
@@ -580,7 +650,14 @@
   function tout(D) {
     var P = readParams(D), halls = readHalls(D), lignes = readLignes(D);
     var salons = partagerEspaces(partagerGaz(appliquerSite(readSalons(D), D), halls, D), halls);
-    return { P: P, halls: halls, lignes: lignes, salons: salons, releves: readReleves(D), meteo: readMeteo(D), T: readTemp(D, halls) };
+    var X = { P: P, halls: halls, lignes: lignes, salons: salons, releves: readReleves(D), meteo: readMeteo(D), T: readTemp(D, halls) };
+    // tous les salons calculés, puis prévision calée sur eux
+    var tous = salonsCalcules_(D, P, halls, lignes, salons, X.releves, X.meteo, X.T);
+    P.modeleAuto = calerModele_(tous, P);
+    P.modele = (P.prevMode === 'AUTO' && P.modeleAuto.ok) ? P.modeleAuto : modeleManuel_(P);
+    tous.forEach(function (s) { appliquerPrev_(s.ind, P.modele); });
+    X.tous = tous;
+    return X;
   }
   /* ---------- comparaison avec l'édition précédente d'un même salon ---------- */
   var MOTS_VIDES = ['salon', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'lyon', 'eurexpo', 'en', 'au', 'a'];
@@ -619,7 +696,7 @@
 
   function getBootstrap(D) {
     var X = tout(D), T = X.T;
-    var tous = salonsCalcules_(D, X.P, X.halls, X.lignes, X.salons, X.releves, X.meteo, T);
+    var tous = X.tous;
     var annee = tous.filter(function (s) { return salonDansAnnee_(s, X.P.annee); });
     var comparaisons = {};
     annee.forEach(function (s) {
@@ -646,7 +723,7 @@
   }
   function getSalonCalcule(D, salonId) {
     var X = tout(D);
-    return salonsCalcules_(D, X.P, X.halls, X.lignes, X.salons.filter(function (s) { return s.id === salonId; }), X.releves, X.meteo, X.T)[0];
+    return X.tous.filter(function (s) { return s.id === salonId; })[0];
   }
 
   function dateReleve_(s, apres) {
@@ -766,9 +843,7 @@
     defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
     /* pour rapports.js : tous les salons calculés (toutes années) et les données de base */
     tousCalcules: function (D) {
-      var X = tout(D);
-      X.tous = salonsCalcules_(D, X.P, X.halls, X.lignes, X.salons, X.releves, X.meteo, X.T);
-      return X;
+      return tout(D);
     },
     calculerSalons: function (D, X, salons) { return salonsCalcules_(D, X.P, X.halls, X.lignes, salons, X.releves, X.meteo, X.T); },
     djuJour: djuJour_, dayNum: dayNum_, isoFromDayNum: isoFromDayNum_, editionPrecedente: editionPrecedente

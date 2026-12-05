@@ -194,7 +194,7 @@ body.ro #pSalon .form .cap{display:none}
     <div class="grid2">
       <div class="card">
         <h2>Élec CVC + gaz par salon (MWh)</h2>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Réel</span><span><i style="background:var(--line-2)"></i>Prévision (DJU)</span>
+        <div class="legend"><span><i style="background:var(--s1)"></i>Réel</span><span><i style="background:var(--line-2)"></i>Prévision (météo)</span>
           <span id="chSalonsEch" style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">Échelle
             <span class="chip" data-ech="adaptee" style="padding:2px 9px;font-size:12px" title="Échelle resserrée : les petits salons restent lisibles (graduations non régulières)">Adaptée</span>
             <span class="chip" data-ech="lineaire" style="padding:2px 9px;font-size:12px" title="Échelle proportionnelle classique">Linéaire</span></span></div>
@@ -285,6 +285,8 @@ body.ro #pSalon .form .cap{display:none}
     <div class="card">
       <h2>Paramètres de calcul</h2>
       <div class="form" id="pForm"></div>
+      <h3 style="margin:16px 0 8px">Prévision des consommations (CVC + gaz)</h3>
+      <div class="form" id="prevForm"></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="btnSaveParams">Enregistrer les paramètres</button></div>
     </div>
     <div class="card">
@@ -876,7 +878,7 @@ function renderSalonRes(s){
   try{renderCarbone(s)}catch(e){console.warn(e);$('psCarb').innerHTML=''}
   var R=[['Élec halls',fmt(o.elec)+' MWh'],['CVC',fmt(o.cvc)+' MWh'],['Force motrice',fmt(o.fm)+' MWh'],['Éclairage',fmt(o.ecl)+' MWh'],['Autres',fmt(o.autres)+' MWh'],
     ['Élec + gaz',fmt(o.elecGaz)+' MWh'],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],[(s.gazPart!==''&&s.gazPart!==undefined?'Gaz (part de l\'évènement, '+Math.round(s.gazPart*100)+' % du site)':'Gaz'),fmt(s.gaz)+' MWh'+(s.gazPart!==''&&s.gazPart!==undefined?' <span class="muted" style="font-weight:400">sur '+fmt(s.gazSite)+'</span>':'')],['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
-    ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour',fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['kWh / m² / DJU (CVC + gaz)',fmt(o.kwhM2DJU,3)],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh':fmt(o.prevision)],
+    ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour',fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['kWh / m² / DJU (CVC + gaz)',fmt(o.kwhM2DJU,3)],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh'+(o.prevDetail?' <span class="muted" style="font-weight:400">socle '+fmt(o.prevDetail.socle,1)+' + chauffage '+fmt(o.prevDetail.chauffage,1)+' + rafraîch. '+fmt(o.prevDetail.clim,1)+'</span>':''):fmt(o.prevision)],
     ['Écart / prévision',pct(o.ecart)],['Hors talon',isNum(o.horsTalon)?fmt(o.horsTalon)+' MWh ('+pct(o.pctHorsTalon).replace('+','')+')':'—'],
     ['Lignes saisies',o.lignesSaisies+(o.lignesIncompletes?' · '+o.lignesIncompletes+' incomplète(s)':'')]];
   try{ // bilan carbone (détail dans l'encart Bilan carbone)
@@ -1320,7 +1322,25 @@ $('ebBtn').onclick=ebAnalyser;
 
 /* ============ Réglages ============ */
 var PFIELDS=[['Annee','Année de suivi','annee'],['Talon','Talon électrique (MWh / jour)','talon'],['BaseDJU','Base DJU chauffage (°C)','baseDJU'],['SeuilDJF','Seuil DJF rafraîchissement (°C)','seuilDJF'],
-  ['CoeffPrev','Coefficient de prévision (kWh/m²/DJU)','coeffPrev'],['DJUmini','DJU / jour minimum pour ratios','djuMini']];
+  ['DJUmini','DJU / jour minimum pour le ratio kWh/m²/DJU','djuMini']];
+var PREVFIELDS=[['PrevSocle','Socle (kWh/m²/jour)','prevSocle'],['CoeffPrev','Chauffage (kWh/m²/DJU)','coeffPrev'],['PrevClim','Rafraîchissement (kWh/m²/DJF)','prevClim']];
+function renderPrevReglages(p){
+  var A=p.modeleAuto||{},f3=function(v){return isNum(v)?fmt(v,3):'—'};
+  var info=A.ok?'<b>Calage automatique</b> sur '+A.n+' salons terminés (toutes années)'+(A.exclus&&A.exclus.length?', '+A.exclus.length+' écarté(s) car très atypique(s) : '+esc(A.exclus.join(', ')):'')+
+      ' : socle <b>'+f3(A.a)+'</b> kWh/m²/j, chauffage <b>'+f3(A.b)+'</b> kWh/m²/DJU, rafraîchissement <b>'+f3(A.c)+'</b> kWh/m²/DJF'+
+      (A.avecClim?'':' <span class="muted">(moins de 3 salons avec des DJF : rafraîchissement non calé)</span>')+
+      ' — qualité R² = '+(isNum(A.r2)?fmt(A.r2,2):'—')+'.'
+    :'<b>Calage automatique impossible</b> : '+(A.n||0)+' salon(s) terminé(s) et complet(s), il en faut au moins 6. Les coefficients manuels ci-dessous sont utilisés.';
+  $('prevForm').innerHTML='<div class="wide"><div class="banner info" style="margin:0">'+info+'<br><span class="muted">Prévision = m² × jours × (socle + chauffage × DJU/jour + rafraîchissement × DJF/jour), avec DJU et DJF jamais négatifs (bases : réglages ci-dessus).</span></div></div>'+
+    '<div><label class="f">Coefficients de prévision</label><select data-k="PrevMode"><option value="AUTO"'+(p.prevMode==='AUTO'?' selected':'')+'>Automatiques (calés sur les salons)</option><option value="MANUEL"'+(p.prevMode==='MANUEL'?' selected':'')+'>Manuels (ci-dessous)</option></select></div>'+
+    PREVFIELDS.map(function(f){return '<div><label class="f">'+f[1]+' — manuel</label><input inputmode="decimal" data-k="'+f[0]+'" value="'+v2s(p[f[2]])+'"></div>'}).join('')+
+    (A.ok?'<div class="wide"><button type="button" class="btn sm" id="prevCopie">Reprendre les valeurs calées dans les champs manuels</button></div>':'');
+  if($('prevCopie'))$('prevCopie').onclick=function(){
+    var r=function(v){return String(Math.round(v*1000)/1000).replace('.',',')};
+    $('prevForm').querySelector('[data-k="PrevSocle"]').value=r(A.a);$('prevForm').querySelector('[data-k="CoeffPrev"]').value=r(A.b);$('prevForm').querySelector('[data-k="PrevClim"]').value=r(A.c);
+    toast('Valeurs reprises : pense à enregistrer');
+  };
+}
 function renderReglages(){
   var p=B.params;
   $('pForm').innerHTML=PFIELDS.map(function(f){return '<div><label class="f">'+f[1]+'</label><input inputmode="decimal" data-k="'+f[0]+'" value="'+v2s(p[f[2]])+'"></div>'}).join('')+
@@ -1328,6 +1348,7 @@ function renderReglages(){
     '<div><label class="f">Station Météo-France</label><select data-k="MeteoStation"><option value="69029001"'+(p.meteoStation==='69029001'?' selected':'')+'>Lyon-Bron (69029001)</option><option value="69299001"'+(p.meteoStation==='69299001'?' selected':'')+'>Lyon-Saint-Exupéry (69299001)</option>'+
       (['69029001','69299001'].indexOf(p.meteoStation)<0?'<option selected>'+esc(p.meteoStation)+'</option>':'')+'</select></div>'+
     '<div class="wide"><label class="f">Clé API Météo-France '+(p.meteoCleOk?'<span class="badge good">enregistrée</span>':'<span class="badge bad">absente</span>')+' — laisser vide pour ne pas la changer</label><input type="password" data-k="MeteoCle" autocomplete="off" placeholder="portail-api.meteofrance.fr › Mes API › Données climatologiques › API Key"></div>';
+  renderPrevReglages(p);
   $('hForm').innerHTML=B.halls.map(hallRow).join('');
   renderCarboneReglages(p);
   renderTempReglages();
@@ -1339,7 +1360,7 @@ function hallRow(h){var t=h.tgbt||'',l=tgbtsConnus();if(t&&l.indexOf(t)<0)l.push
 $('btnAddHall').onclick=function(){var d=document.createElement('div');d.innerHTML=hallRow({hall:'',surface:''});$('hForm').appendChild(d.firstChild)};
 $('btnSaveParams').onclick=function(){
   var o={};
-  $('pForm').querySelectorAll('[data-k]').forEach(function(el){var k=el.dataset.k,v=el.value;if(el.tagName==='INPUT'&&k!=='MeteoCle'){v=parseNum(v);if(!isNum(v)){return}}o[k]=v});
+  [].slice.call($('pForm').querySelectorAll('[data-k]')).concat([].slice.call($('prevForm').querySelectorAll('[data-k]'))).forEach(function(el){var k=el.dataset.k,v=el.value;if(el.tagName==='INPUT'&&k!=='MeteoCle'){v=parseNum(v);if(!isNum(v)){return}}o[k]=v});
   run('saveParams',o).then(function(b){B=b;renderAll();toast('Paramètres enregistrés')}).catch(function(e){toast(errMsg(e),1)});
 };
 function cbRow(f){return '<div class="cbrow" data-id="'+esc(f.id)+'"><input value="'+esc(f.nom)+'" data-cn placeholder="Nom du flux"><input inputmode="decimal" value="'+v2s(f.fe)+'" data-cf placeholder="kg/t"><input value="'+esc(f.src||'')+'" data-cs placeholder="Source du facteur"><button type="button" class="btn sm" data-cx title="Retirer">✕</button></div>'}
