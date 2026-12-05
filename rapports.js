@@ -558,7 +558,9 @@
     var P = R.P, CAT = M.CATEGORIES, W = 760, H = 400, L = 58, Rr = 18, T = 36, Bm = 74, pw = W - L - Rr, ph = H - T - Bm;
     var pts = R.sign.concat([{ t: R.signIci.t, y: R.signIci.y, cat: R.signIci.cat, ici: true }]);
     var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1);
-    var ym = Math.max.apply(null, pts.map(function (p) { return p.y; })), st = pasAxe(ym), top = Math.ceil(ym * 1.05 / st) * st;
+    var ysT = pts.map(function (p) { return p.y; }).sort(function (a, b) { return a - b; }), q9 = ysT[Math.floor((ysT.length - 1) * 0.9)];
+    var ym = Math.min(ysT[ysT.length - 1], Math.max(q9 * 1.4, Math.max(M.modeleT(P, t0), M.modeleT(P, t1)) * 1.3, R.signIci.y * 1.1));
+    var st = pasAxe(ym), top = Math.ceil(ym * 1.05 / st) * st;
     var X = function (t) { return L + (t - t0) / (t1 - t0) * pw; }, Y = function (v) { return T + ph - Math.min(v, top) / top * ph; };
     var g = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '><rect width="' + W + '" height="' + H + '" fill="#fff"/>';
     g += '<text x="' + (W / 2) + '" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#004C46">Signature énergétique : élec CVC + gaz selon la température extérieure</text>';
@@ -569,7 +571,7 @@
     g += '<text transform="translate(16,' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="#64748B">kWh/m²/jour</text>';
     var d = ''; for (var tt = t0; tt <= t1 + 1e-9; tt += 0.25) d += (d ? 'L' : 'M') + X(tt).toFixed(1) + ' ' + Y(M.modeleT(P, tt)).toFixed(1);
     g += '<path d="' + d + '" fill="none" stroke="#334155" stroke-opacity=".6" stroke-width="1.6" stroke-dasharray="6 4"/>';
-    R.sign.forEach(function (p) { var c = (CAT[p.cat] || CAT.SANS).coul; g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-opacity=".8"/>'; });
+    R.sign.forEach(function (p) { var c = (CAT[p.cat] || CAT.SANS).coul; if (p.y > top) return; g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-opacity=".8"/>'; });
     var ic = R.signIci, cx = X(ic.t), cy = Y(ic.y);
     g += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="8" fill="#004C46" stroke="#fff" stroke-width="2"/>';
     var nom = R.s.salon.length > 28 ? R.s.salon.slice(0, 27) + '…' : R.s.salon, droite = cx < L + pw * 0.7;

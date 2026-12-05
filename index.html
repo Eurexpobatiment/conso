@@ -1924,7 +1924,10 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     if (!pts.length) { bx.innerHTML = '<div class="empty">Pas encore de salon terminé avec météo et CVC.</div>'; return; }
     var W = bx.clientWidth || 600, H = 340, L = 50, R = 14, T = 12, Bm = 36, pw = W - L - R, ph = H - T - Bm;
     var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1);
-    var ym = Math.max.apply(null, pts.map(function (p) { return p.y; })), tkY = ticks(0, ym * 1.05, 5), y1 = tkY[tkY.length - 1];
+    // échelle : quelques petits salons très consommateurs par m² écraseraient le nuage ; au-delà du plafond, ils sont posés en haut (▲)
+    var ysT = pts.map(function (p) { return p.y; }).sort(function (a, b) { return a - b; }), q9 = ysT[Math.floor((ysT.length - 1) * 0.9)];
+    var mMax = Math.max(M.modeleT(P, t0), M.modeleT(P, t1)), ym = Math.min(ysT[ysT.length - 1], Math.max(q9 * 1.4, mMax * 1.3));
+    var tkY = ticks(0, ym * 1.05, 5), y1 = tkY[tkY.length - 1], horsEch = ysT.filter(function (v) { return v > y1; }).length;
     var X = function (t) { return L + (t - t0) / (t1 - t0) * pw; }, Y = function (v) { return T + (y1 - Math.min(v, y1)) / y1 * ph; }, g = '';
     tkY.forEach(function (t) { g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + t.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + '</text>'; });
     var stT = (t1 - t0) > 24 ? 5 : 2;
@@ -1943,8 +1946,10 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     var ordre = pts.slice().sort(function (a, b) { return (a.an === cur) - (b.an === cur); });
     ordre.forEach(function (p, i) {
       var c = (CAT[p.cat] || CAT.SANS).coul, plein = p.an === cur;
+      if (p.y > y1) { var xx = X(p.t), yy = T + 6; g += '<path d="M' + xx.toFixed(1) + ' ' + (yy - 6) + 'L' + (xx + 6).toFixed(1) + ' ' + (yy + 5) + 'L' + (xx - 6).toFixed(1) + ' ' + (yy + 5) + 'Z" fill="' + (plein ? c : 'transparent') + '" stroke="' + c + '" stroke-width="1.6" data-i="' + i + '" style="cursor:pointer"/>'; return; }
       g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (plein ? 5.5 : 4.5) + '" fill="' + (plein ? c : 'transparent') + '" stroke="' + (plein ? cssv('--surface') || '#fff' : c) + '" stroke-width="' + (plein ? 1.5 : 1.8) + '" data-i="' + i + '" style="cursor:pointer"/>';
     });
+    if (horsEch) g += '<text x="' + (W - R - 4) + '" y="' + (T + ph - 6) + '" text-anchor="end" class="muted" style="font-size:10px">▲ ' + horsEch + ' salon' + (horsEch > 1 ? 's' : '') + ' au-dessus de ' + fmt(y1, 1) + ' (survoler pour la valeur)</text>';
     bx.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
     bx.onmousemove = function (e) {
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var p = ordre[+r], c = CAT[p.cat], m = M.modeleT(P, p.t);
