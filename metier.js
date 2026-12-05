@@ -560,7 +560,7 @@
     o.prevision = o.prevDetail.socle + o.prevDetail.chauffage + o.prevDetail.clim;
     o.ecart = o.prevision > 0 ? o.cvcGaz / o.prevision - 1 : '';
   }
-  /** Moindres carrés sur les colonnes retenues (a, b, c ≥ 0 : on garde la meilleure combinaison sans coefficient négatif). */
+  /** Moindres carrés pondérés sur les colonnes retenues (a, b, c ≥ 0 : on garde la meilleure combinaison sans coefficient négatif). */
   function ajuster_(pts, avecClim) {
     var cols = [[0], [1], [0, 1]];
     if (avecClim) cols = cols.concat([[2], [0, 2], [1, 2], [0, 1, 2]]);
@@ -568,7 +568,7 @@
     cols.forEach(function (cs) {
       var k = cs.length, A = [], y = [];
       for (var i = 0; i < k; i++) { A.push([]); for (var j = 0; j < k; j++) A[i].push(0); y.push(0); }
-      pts.forEach(function (p) { var x = X(p); for (var i = 0; i < k; i++) { y[i] += x[cs[i]] * p.y; for (var j = 0; j < k; j++) A[i][j] += x[cs[i]] * x[cs[j]]; } });
+      pts.forEach(function (p) { var x = X(p), w = p.w || 1; for (var i = 0; i < k; i++) { y[i] += w * x[cs[i]] * p.y; for (var j = 0; j < k; j++) A[i][j] += w * x[cs[i]] * x[cs[j]]; } });
       // Gauss
       for (var c = 0; c < k; c++) {
         var piv = c; for (var r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
@@ -578,37 +578,38 @@
       }
       var co = [0, 0, 0];
       for (var i2 = 0; i2 < k; i2++) { co[cs[i2]] = y[i2] / A[i2][i2]; if (co[cs[i2]] < 0) return; }
-      var sse = 0; pts.forEach(function (p) { var x = X(p), e = p.y - (co[0] + co[1] * x[1] + co[2] * x[2]); sse += e * e; });
+      var sse = 0; pts.forEach(function (p) { var x = X(p), e = p.y - (co[0] + co[1] * x[1] + co[2] * x[2]); sse += (p.w || 1) * e * e; });
       if (!best || sse < best.sse - 1e-12) best = { a: co[0], b: co[1], c: co[2], sse: sse, k: k };
     });
     return best;
   }
-  /** Cale le modèle sur les salons terminés et complets (toutes années). */
+  /** Cale le modèle sur les salons terminés et complets, CVC mesuré (toutes années).
+   *  Critère : somme des écarts relatifs |réel / prévision − 1| la plus faible (moindres carrés repondérés),
+   *  peu sensible aux salons atypiques et qui ne laisse pas les gros salons d'hiver écraser les petits salons d'été. */
   function calerModele_(calc, P) {
     var auj = aujourdhui();
     var pts = [];
     calc.forEach(function (s) {
       var o = s.ind;
-      if (!o || !o.prevX || !(o.cvcGaz > 0) || o.lignesIncompletes || !s.fin || s.fin >= auj) return;
-      if (s.fige === 'OUI' ? (s.fCVC === '' || s.fCVC === null || s.fCVC === undefined) : !o.lignesSaisies) return;
-      pts.push({ id: s.id, salon: s.salon, y: o.cvcGaz * 1000 / o.surfaceLouee / o.jours, x1: o.prevX.dju, x2: o.prevX.djf });
+      if (!o || !o.prevX || !(o.cvc > 0) || !(o.cvcGaz > 0) || o.lignesIncompletes || !s.fin || s.fin >= auj) return;
+      if (s.fige !== 'OUI' && !o.lignesSaisies) return;
+      pts.push({ salon: s.salon, y: o.cvcGaz * 1000 / o.surfaceLouee / o.jours, x1: o.prevX.dju, x2: o.prevX.djf });
     });
-    var res = { source: 'AUTO', n: pts.length, exclus: [], ok: false };
+    var res = { source: 'AUTO', n: pts.length, ok: false };
     if (pts.length < 6) return res;
     var nClim = pts.filter(function (p) { return p.x2 > 0.05; }).length, avecClim = nClim >= 3;
-    var f = ajuster_(pts, avecClim);
+    var f = ajuster_(pts, avecClim), pr = function (p) { return f.a + f.b * p.x1 + f.c * p.x2; };
     if (!f) return res;
-    // un passage pour écarter les salons très atypiques (résidu > 2,5 écarts-types)
-    var sig = Math.sqrt(f.sse / Math.max(1, pts.length - f.k));
-    var garde = pts.filter(function (p) { return Math.abs(p.y - (f.a + f.b * p.x1 + f.c * p.x2)) <= 2.5 * sig; });
-    if (garde.length < pts.length && garde.length >= 6) {
-      var f2 = ajuster_(garde, avecClim);
-      if (f2) { res.exclus = pts.filter(function (p) { return garde.indexOf(p) < 0; }).map(function (p) { return p.salon; }); f = f2; pts = garde; }
+    for (var it = 0; it < 60; it++) {
+      pts.forEach(function (p) { var q = Math.max(pr(p), 0.03); p.w = 1 / (q * Math.max(Math.abs(p.y - q), 0.01)); });
+      var g = ajuster_(pts, avecClim);
+      if (!g) break;
+      var fini = Math.abs(g.a - f.a) + Math.abs(g.b - f.b) + Math.abs(g.c - f.c) < 1e-6;
+      f = g; if (fini) break;
     }
-    var moy = pts.reduce(function (t, p) { return t + p.y; }, 0) / pts.length, sst = 0;
-    pts.forEach(function (p) { sst += (p.y - moy) * (p.y - moy); });
-    res.a = f.a; res.b = f.b; res.c = f.c; res.n = pts.length; res.nClim = nClim; res.avecClim = avecClim;
-    res.r2 = sst > 0 ? 1 - f.sse / sst : '';
+    var ec = pts.map(function (p) { var q = pr(p); return q > 0 ? Math.abs(p.y / q - 1) : 1; }).sort(function (x, y) { return x - y; });
+    res.a = f.a; res.b = f.b; res.c = f.c; res.nClim = nClim; res.avecClim = avecClim;
+    res.ecartMedian = ec.length % 2 ? ec[(ec.length - 1) / 2] : (ec[ec.length / 2 - 1] + ec[ec.length / 2]) / 2;
     res.ok = true;
     return res;
   }

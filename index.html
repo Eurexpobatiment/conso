@@ -1326,11 +1326,11 @@ var PFIELDS=[['Annee','Année de suivi','annee'],['Talon','Talon électrique (MW
 var PREVFIELDS=[['PrevSocle','Socle (kWh/m²/jour)','prevSocle'],['CoeffPrev','Chauffage (kWh/m²/DJU)','coeffPrev'],['PrevClim','Rafraîchissement (kWh/m²/DJF)','prevClim']];
 function renderPrevReglages(p){
   var A=p.modeleAuto||{},f3=function(v){return isNum(v)?fmt(v,3):'—'};
-  var info=A.ok?'<b>Calage automatique</b> sur '+A.n+' salons terminés (toutes années)'+(A.exclus&&A.exclus.length?', '+A.exclus.length+' écarté(s) car très atypique(s) : '+esc(A.exclus.join(', ')):'')+
+  var info=A.ok?'<b>Calage automatique</b> sur '+A.n+' salons terminés, complets et avec CVC mesuré (toutes années)'+
       ' : socle <b>'+f3(A.a)+'</b> kWh/m²/j, chauffage <b>'+f3(A.b)+'</b> kWh/m²/DJU, rafraîchissement <b>'+f3(A.c)+'</b> kWh/m²/DJF'+
       (A.avecClim?'':' <span class="muted">(moins de 3 salons avec des DJF : rafraîchissement non calé)</span>')+
-      ' — qualité R² = '+(isNum(A.r2)?fmt(A.r2,2):'—')+'.'
-    :'<b>Calage automatique impossible</b> : '+(A.n||0)+' salon(s) terminé(s) et complet(s), il en faut au moins 6. Les coefficients manuels ci-dessous sont utilisés.';
+      ' — écart médian entre réel et prévision sur ces salons : '+(isNum(A.ecartMedian)?Math.round(A.ecartMedian*100)+' %':'—')+'.'
+    :'<b>Calage automatique impossible</b> : '+(A.n||0)+' salon(s) terminé(s) et complet(s), il en faut au moins 6 (terminés, index complets, CVC mesuré). Les coefficients manuels ci-dessous sont utilisés.';
   $('prevForm').innerHTML='<div class="wide"><div class="banner info" style="margin:0">'+info+'<br><span class="muted">Prévision = m² × jours × (socle + chauffage × DJU/jour + rafraîchissement × DJF/jour), avec DJU et DJF jamais négatifs (bases : réglages ci-dessus).</span></div></div>'+
     '<div><label class="f">Coefficients de prévision</label><select data-k="PrevMode"><option value="AUTO"'+(p.prevMode==='AUTO'?' selected':'')+'>Automatiques (calés sur les salons)</option><option value="MANUEL"'+(p.prevMode==='MANUEL'?' selected':'')+'>Manuels (ci-dessous)</option></select></div>'+
     PREVFIELDS.map(function(f){return '<div><label class="f">'+f[1]+' — manuel</label><input inputmode="decimal" data-k="'+f[0]+'" value="'+v2s(p[f[2]])+'"></div>'}).join('')+
