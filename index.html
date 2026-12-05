@@ -767,9 +767,11 @@ function renderCharts(){
     var sx=(cx-r.left)/k, sy=(cy-r.top)/k, w=W2*k*LZ;
     lsv.style.width=w+'px';lsv.style.height=(H2*k*LZ)+'px';
     lsv.style.left=(LD/2-sx*k*LZ)+'px';lsv.style.top=(LD/2-sy*k*LZ)+'px';
-    var px=cx-br.left-LD/2, py=cy-br.top-LD-18;
-    if(py<-LD/2)py=cy-br.top+18; // pas de place au-dessus : en dessous
-    lp.style.left=Math.max(-10,Math.min(br.width-LD+10,px))+'px';lp.style.top=py+'px';lp.style.display=''}
+    // en haut à gauche du curseur (la bulle d'info est en bas à droite) ; à droite s'il n'y a pas la place à gauche
+    var px=cx-br.left-LD-16, py=cy-br.top-LD-16;
+    if(px<-8)px=cx-br.left+16;
+    if(py<-30)py=-30;
+    lp.style.left=px+'px';lp.style.top=py+'px';lp.style.display=''}
   hit.ontouchmove=hit.ontouchstart=function(e){var t=e.touches&&e.touches[0];if(t)loupe(t.clientX,t.clientY)};
   hit.ontouchend=function(){lp.style.display='none'};
   hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),i=Math.max(0,Math.min(11,Math.floor(((e.clientX-r.left)*W2/r.width-L2)/(pw2/12))));
