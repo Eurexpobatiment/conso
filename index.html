@@ -752,11 +752,28 @@ function renderCharts(){
   g2+=bande(SU,YU)+bande(SD,YD);
   ref.forEach(function(y,k){if(vis(y))g2+=annee(y,'dju',YU,cY[k%3])+annee(y,'djf',YD,cY[k%3])});
   g2+=courbe('dju',YU,cU)+courbe('djf',YD,cD);
+  var gLoupe=g2; // contenu de la loupe : le graphique sans le curseur ni la zone de survol
   g2+='<line id="djuX" x1="0" x2="0" y1="'+T2+'" y2="'+(yD0+hD)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L2+'" y="0" width="'+pw2+'" height="'+H2+'" fill="transparent" id="djuHit"/>';
   bx.style.height=H2+'px';
-  bx.innerHTML='<svg viewBox="0 0 '+W2+' '+H2+'" height="'+H2+'">'+g2+'</svg>';
-  var hit=$('djuHit'), xl=$('djuX');
+  // loupe ronde (×2,5) qui suit le curseur, au-dessus de lui
+  var LZ=2.5, LD=170;
+  bx.innerHTML='<svg viewBox="0 0 '+W2+' '+H2+'" height="'+H2+'">'+g2+'</svg>'+
+    '<div id="djuLoupe" style="position:absolute;width:'+LD+'px;height:'+LD+'px;border-radius:50%;overflow:hidden;pointer-events:none;display:none;z-index:5;'+
+    'border:2px solid var(--line-2);background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.45)">'+
+    '<svg viewBox="0 0 '+W2+' '+H2+'" style="position:absolute;left:0;top:0;width:auto;overflow:visible">'+gLoupe+'</svg>'+
+    '<div style="position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;border:1.5px solid var(--text)"></div></div>';
+  var hit=$('djuHit'), xl=$('djuX'), lp=$('djuLoupe'), lsv=lp.querySelector('svg');
+  function loupe(cx,cy){var r=bx.querySelector('svg').getBoundingClientRect(),br=bx.getBoundingClientRect(),k=r.width/W2;
+    var sx=(cx-r.left)/k, sy=(cy-r.top)/k, w=W2*k*LZ;
+    lsv.style.width=w+'px';lsv.style.height=(H2*k*LZ)+'px';
+    lsv.style.left=(LD/2-sx*k*LZ)+'px';lsv.style.top=(LD/2-sy*k*LZ)+'px';
+    var px=cx-br.left-LD/2, py=cy-br.top-LD-18;
+    if(py<-LD/2)py=cy-br.top+18; // pas de place au-dessus : en dessous
+    lp.style.left=Math.max(-10,Math.min(br.width-LD+10,px))+'px';lp.style.top=py+'px';lp.style.display=''}
+  hit.ontouchmove=hit.ontouchstart=function(e){var t=e.touches&&e.touches[0];if(t)loupe(t.clientX,t.clientY)};
+  hit.ontouchend=function(){lp.style.display='none'};
   hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),i=Math.max(0,Math.min(11,Math.floor(((e.clientX-r.left)*W2/r.width-L2)/(pw2/12))));
+    loupe(e.clientX,e.clientY);
     xl.setAttribute('x1',XX(i));xl.setAttribute('x2',XX(i));xl.style.display='';
     var m=C[i]||{}, v=function(x){return x==null?'—':fmt(x,0)}, st=function(S){return S[i]?'moy. '+fmt(S[i].moy,0)+' <span class="muted">('+fmt(S[i].min,0)+' – '+fmt(S[i].max,0)+')</span>':'—'};
     showTip(e,'<b>'+moisL[i]+'</b>'+
@@ -764,7 +781,7 @@ function renderCharts(){
       '<br><i style="background:'+cD+'"></i>DJF '+cur+' : <b>'+v(m.djf)+'</b>'+
       (ref.length?'<br><span class="muted">'+refTxt+'</span> DJU '+st(SU)+'<br><span class="muted">'+refTxt+'</span> DJF '+st(SD)+
         ref.map(function(y,k){var x=DM.a[y][i];return '<br><i style="background:'+cY[k%3]+'"></i>'+y+' : DJU '+v(x.dju)+' · DJF '+v(x.djf)}).join(''):''))};
-  hit.onmouseleave=function(){xl.style.display='none';hideTip()};
+  hit.onmouseleave=function(){xl.style.display='none';lp.style.display='none';hideTip()};
   [].forEach.call(document.querySelectorAll('#djuLegend .djuAn'),function(el){el.onclick=function(){var y=el.getAttribute('data-y');cache[y]=!vis(y);
     try{localStorage.setItem('conso_dju_annees',JSON.stringify(cache))}catch(e){}renderDash()}});
   renderSite();renderKwhM2();renderElecPV();
