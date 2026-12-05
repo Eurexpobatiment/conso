@@ -208,6 +208,7 @@ body.ro #pSalon .form .cap{display:none}
       <div class="card">
         <h2>DJU / DJF mensuels</h2>
         <div class="legend" id="djuLegend"></div>
+        <div class="small" id="djuResume" style="margin:2px 0 6px"></div>
         <div class="chartbox" id="chDJU"></div>
       </div>
       <div class="card">
@@ -704,36 +705,57 @@ function renderCharts(){
   box.onmouseleave=hideTip; box.onclick=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r!=null)openSalon(ss[+r].id)};
   }
   })();
-  // ---- DJU / DJF mensuels : DJU au-dessus de l'axe, DJF en dessous (en miroir)
+  // ---- DJU / DJF mensuels : année de suivi en avant, années précédentes en fourchette (min-max) + moyenne ; DJU en haut, DJF en miroir
   var DM=djMois(), cur=B.params.annee, mois=['J','F','M','A','M','J','J','A','S','O','N','D'], moisL=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-  var ys=DM.ys.slice(-4), cols=['--s4','--s3','--s2','--s1'].slice(4-ys.length);
-  $('djuLegend').innerHTML=ys.map(function(y,i){return '<span><i style="background:var('+cols[i]+')"></i>'+y+'</span>'}).join('')+
-    '<span class="muted" style="margin-left:auto">DJU base '+fmt(B.params.baseDJU,0)+' °C · DJF seuil '+fmt(B.params.seuilDJF,0)+' °C · pointillés : mois en cours</span>';
-  var bx=$('chDJU'), W2=bx.clientWidth||600, L2=44, T2=10, pw2=W2-L2-10, hU=190, gap=22, hD=100, H2=T2+hU+gap+hD+24;
-  var vu=[0],vd=[0];ys.forEach(function(y){DM.a[y].forEach(function(m){if(m.dju!=null)vu.push(m.dju);if(m.djf!=null)vd.push(m.djf)})});
-  var tu=ticks(0,Math.max.apply(null,vu)||1,4), mu=tu[tu.length-1], td=ticks(0,Math.max(5,Math.max.apply(null,vd)),2), md=td[td.length-1];
+  var ref=DM.ys.filter(function(y){return y<cur}).slice(-3), C=DM.a[cur]||[];
+  var refTxt=ref.length?(ref.length>1?ref[0]+'-'+String(ref[ref.length-1]).slice(2):String(ref[0])):'';
+  function stat(cle){return mois.map(function(_,i){var v=ref.map(function(y){return DM.a[y][i][cle]}).filter(isNum);
+    return v.length?{min:Math.min.apply(null,v),max:Math.max.apply(null,v),moy:v.reduce(function(a,b){return a+b},0)/v.length,n:v.length}:null})}
+  var SU=stat('dju'), SD=stat('djf');
+  var cU=cssv('--s1'), cD='#E8833A', cR=cssv('--text-2')||'#999';
+  $('djuLegend').innerHTML='<span><i style="background:'+cU+'"></i>DJU '+cur+'</span><span><i style="background:'+cD+'"></i>DJF '+cur+'</span>'+
+    (ref.length?'<span><i style="background:'+cR+';opacity:.25"></i>Fourchette '+refTxt+'</span><span><i style="background:transparent;border-top:2px dashed '+cR+';height:0;border-radius:0"></i>Moyenne '+refTxt+'</span>':'')+
+    '<span class="muted" style="margin-left:auto">DJU base '+fmt(B.params.baseDJU,0)+' °C · DJF seuil '+fmt(B.params.seuilDJF,0)+' °C</span>';
+  // résumé : cumul de l'année de suivi comparé à la moyenne des années précédentes sur les mêmes mois complets
+  (function(){var mc=[];C.forEach(function(m,i){if(m.dju!=null&&!m.part)mc.push(i)});
+    var tot=function(cle){return mc.reduce(function(a,i){return a+(C[i][cle]||0)},0)};
+    var moyR=function(S){var ok=true,t=0;mc.forEach(function(i){if(!S[i]||S[i].n<ref.length)ok=false;else t+=S[i].moy});return ok?t:null};
+    var u=tot('dju'),d=tot('djf'),ru=moyR(SU),rd=moyR(SD);
+    var ec=function(v,r){if(!isNum(r)||r<=0)return '';var e=(v-r)/r;return ' <span class="'+(Math.abs(e)<0.05?'muted':'')+'">('+(e>0?'+':'')+Math.round(e*100)+' % vs moyenne '+refTxt+')</span>'};
+    var per=mc.length?(mc.length===12?'année complète':moisL[mc[0]].toLowerCase()+' → '+moisL[mc[mc.length-1]].toLowerCase()):'';
+    $('djuResume').innerHTML=mc.length?'<b>'+cur+'</b> <span class="muted">('+per+')</span> : <b>'+fmt(u,0)+' DJU</b>'+ec(u,ru)+' · <b>'+fmt(d,0)+' DJF</b>'+ec(d,rd):''})();
+  var bx=$('chDJU'), W2=bx.clientWidth||600, L2=44, T2=10, pw2=W2-L2-10, hU=150, gap=22, hD=150, H2=T2+hU+gap+hD+24;
+  var vu=[1],vd=[5];C.forEach(function(m){if(m.dju!=null)vu.push(m.dju);if(m.djf!=null)vd.push(m.djf)});
+  SU.forEach(function(x){if(x)vu.push(x.max)});SD.forEach(function(x){if(x)vd.push(x.max)});
+  var tu=ticks(0,Math.max.apply(null,vu),4), mu=tu[tu.length-1], td=ticks(0,Math.max.apply(null,vd),4), md=td[td.length-1];
   var yD0=T2+hU+gap;
   var XX=function(i){return L2+(i+0.5)*pw2/12}, YU=function(v){return T2+(mu-v)/mu*hU}, YD=function(v){return yD0+v/md*hD}, g2='';
   tu.forEach(function(t){g2+='<line class="grid" x1="'+L2+'" x2="'+(W2-10)+'" y1="'+YU(t)+'" y2="'+YU(t)+'"'+(t===0?' style="stroke:var(--line-2)"':'')+'/><text x="'+(L2-6)+'" y="'+(YU(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
   td.forEach(function(t){g2+='<line class="grid" x1="'+L2+'" x2="'+(W2-10)+'" y1="'+YD(t)+'" y2="'+YD(t)+'"'+(t===0?' style="stroke:var(--line-2)"':'')+'/><text x="'+(L2-6)+'" y="'+(YD(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
-  g2+='<text x="'+(L2+4)+'" y="'+(T2+10)+'" style="font-weight:600">DJU · chauffage</text><text x="'+(L2+4)+'" y="'+(yD0+hD-4)+'" style="font-weight:600">DJF · rafraîchissement</text>';
+  g2+='<text x="'+(W2-14)+'" y="'+(T2+12)+'" text-anchor="end" style="font-weight:600;fill:'+cU+'">DJU · chauffage</text><text x="'+(W2-14)+'" y="'+(yD0+hD-6)+'" text-anchor="end" style="font-weight:600;fill:'+cD+'">DJF · rafraîchissement</text>';
   mois.forEach(function(m,i){g2+='<text x="'+XX(i)+'" y="'+(H2-6)+'" text-anchor="middle">'+m+'</text>'});
-  function courbe(y,k,cle,Y){var c=cssv(cols[k]),pts=[],o='';
-    DM.a[y].forEach(function(m,i){if(m[cle]!=null)pts.push({i:i,v:m[cle],part:m.part})});
+  function bande(S,Y){var up=[],dn=[];S.forEach(function(x,i){if(x){up.push(XX(i).toFixed(1)+' '+Y(x.max).toFixed(1));dn.unshift(XX(i).toFixed(1)+' '+Y(x.min).toFixed(1))}});
+    var o=up.length>1?'<path d="M'+up.join(' L')+' L'+dn.join(' L')+' Z" fill="'+cR+'" fill-opacity=".16" stroke="none"/>':'';
+    var d='',pen=false;S.forEach(function(x,i){if(!x){pen=false;return}d+=(pen?'L':'M')+XX(i).toFixed(1)+' '+Y(x.moy).toFixed(1);pen=true});
+    return o+'<path d="'+d+'" fill="none" stroke="'+cR+'" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="5 4"/>'}
+  function courbe(cle,Y,c){var pts=[],o='';C.forEach(function(m,i){if(m[cle]!=null)pts.push({i:i,v:m[cle],part:m.part})});
     for(var q=1;q<pts.length;q++){var a=pts[q-1],b=pts[q];if(b.i!==a.i+1)continue;
-      o+='<line x1="'+XX(a.i).toFixed(1)+'" y1="'+Y(a.v).toFixed(1)+'" x2="'+XX(b.i).toFixed(1)+'" y2="'+Y(b.v).toFixed(1)+'" stroke="'+c+'" stroke-width="'+(y===cur?2.5:2)+'" stroke-linecap="round"'+(b.part?' stroke-dasharray="4 4"':'')+'/>'}
-    if(y===cur)pts.forEach(function(p){o+='<circle cx="'+XX(p.i)+'" cy="'+Y(p.v)+'" r="'+(p.part?3:4)+'" fill="'+(p.part?cssv('--surface'):c)+'" stroke="'+(p.part?c:cssv('--surface'))+'" stroke-width="2"/>'});
+      o+='<line x1="'+XX(a.i).toFixed(1)+'" y1="'+Y(a.v).toFixed(1)+'" x2="'+XX(b.i).toFixed(1)+'" y2="'+Y(b.v).toFixed(1)+'" stroke="'+c+'" stroke-width="3" stroke-linecap="round"'+(b.part?' stroke-dasharray="4 5"':'')+'/>'}
+    pts.forEach(function(p){o+='<circle cx="'+XX(p.i)+'" cy="'+Y(p.v)+'" r="4" fill="'+(p.part?cssv('--surface'):c)+'" stroke="'+(p.part?c:cssv('--surface'))+'" stroke-width="2"/>'});
     return o}
-  ys.forEach(function(y,k){g2+=courbe(y,k,'dju',YU)+courbe(y,k,'djf',YD)});
+  g2+=bande(SU,YU)+bande(SD,YD)+courbe('dju',YU,cU)+courbe('djf',YD,cD);
   g2+='<line id="djuX" x1="0" x2="0" y1="'+T2+'" y2="'+(yD0+hD)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L2+'" y="0" width="'+pw2+'" height="'+H2+'" fill="transparent" id="djuHit"/>';
   bx.style.height=H2+'px';
   bx.innerHTML='<svg viewBox="0 0 '+W2+' '+H2+'" height="'+H2+'">'+g2+'</svg>';
   var hit=$('djuHit'), xl=$('djuX');
   hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),i=Math.max(0,Math.min(11,Math.floor(((e.clientX-r.left)*W2/r.width-L2)/(pw2/12))));
     xl.setAttribute('x1',XX(i));xl.setAttribute('x2',XX(i));xl.style.display='';
-    showTip(e,'<b>'+moisL[i]+'</b>'+ys.slice().reverse().map(function(y){var k=ys.indexOf(y),m=DM.a[y][i];
-      return '<i style="background:var('+cols[k]+')"></i>'+y+' : DJU '+(m.dju==null?'—':fmt(m.dju,0))+' · DJF '+(m.djf==null?'—':fmt(m.djf,0))+
-        (m.part?' <span class="muted">(en cours, '+m.n+' j sur '+m.nj+')</span>':m.src==='classeur'?' <span class="muted">(DJU du classeur)</span>':'')}).join('<br>'))};
+    var m=C[i]||{}, v=function(x){return x==null?'—':fmt(x,0)}, st=function(S){return S[i]?'moy. '+fmt(S[i].moy,0)+' <span class="muted">('+fmt(S[i].min,0)+' – '+fmt(S[i].max,0)+')</span>':'—'};
+    showTip(e,'<b>'+moisL[i]+'</b>'+
+      '<br><i style="background:'+cU+'"></i>DJU '+cur+' : <b>'+v(m.dju)+'</b>'+(m.part?' <span class="muted">(en cours, '+m.n+' j sur '+m.nj+')</span>':'')+
+      '<br><i style="background:'+cD+'"></i>DJF '+cur+' : <b>'+v(m.djf)+'</b>'+
+      (ref.length?'<br><span class="muted">'+refTxt+'</span> DJU '+st(SU)+'<br><span class="muted">'+refTxt+'</span> DJF '+st(SD)+
+        '<br><span class="muted">'+ref.map(function(y){var x=DM.a[y][i];return y+' : '+v(x.dju)+' / '+v(x.djf)}).join(' · ')+'</span>':''))};
   hit.onmouseleave=function(){xl.style.display='none';hideTip()};
   renderSite();renderKwhM2();renderElecPV();
 }
