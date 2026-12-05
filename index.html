@@ -1955,7 +1955,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var p = ordre[+r], c = CAT[p.cat], m = M.modeleT(P, p.t);
       showTip(e, '<b>' + esc(p.salon) + '</b>' + dfr(p.debut) + (c ? ' · <span style="color:' + c.coul + '">' + esc(c.long) + '</span>' : '') +
         '<br>T ext. moyenne : <b>' + fmt(p.t, 1) + ' °C</b><br>Élec CVC + gaz : <b>' + fmt(p.y, 3) + '</b> kWh/m²/jour' +
-        (m > 0 ? '<br><span class="muted">Modèle : ' + fmt(m, 3) + ' (' + pct(p.y / m - 1) + ')</span>' : '') +
+        (isNum(p.prev) && p.prev > 0 ? '<br><span class="muted">Prévision : ' + fmt(p.prev, 3) + ' (' + pct(p.y / p.prev - 1) + ')</span>' : '') +
         (c && isNum(p.v) ? '<br><span class="muted">' + esc(c.lib) + ' : ' + fmt(p.v, 3) + ' ' + c.unite + '</span>' : ''));
     };
     bx.onmouseleave = hideTip;

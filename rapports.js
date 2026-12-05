@@ -438,16 +438,16 @@
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
     if (CAT) {
       var pourquoi = o.categorieSrc === 'manuel' ? 'mode de fonctionnement indiqué par l\'exploitant'
-        : R.cat === 'HIVER' ? 'météo de la période : ' + fr_(o.prevX ? o.prevX.dju : o.djuJour) + ' DJU/jour'
-        : R.cat === 'ETE' ? 'météo de la période : ' + fr_(o.prevX ? o.prevX.djf : o.djfJour) + ' DJF/jour'
-        : 'météo de la période : ni besoin de chauffage ni besoin de rafraîchissement marqués';
+        : R.cat === 'HIVER' ? 'd\'après la météo de la période (' + fr_(o.prevX ? o.prevX.dju : o.djuJour) + ' DJU/jour)'
+        : R.cat === 'ETE' ? 'd\'après la météo de la période (' + fr_(o.prevX ? o.prevX.djf : o.djfJour) + ' DJF/jour)'
+        : 'd\'après la météo de la période (ni besoin de chauffage ni besoin de rafraîchissement marqué)';
       var expl = {
         HIVER: 'La performance est mesurée par l\'énergie de chauffage, ventilation et climatisation (électricité CVC + gaz) rapportée à la surface louée et aux degrés-jours de chauffage (DJU).',
         ETE: 'La performance est mesurée par l\'électricité de chauffage, ventilation et climatisation (CVC) rapportée à la surface louée et aux degrés-jours de rafraîchissement (DJF).',
         MI: 'Les halls sont rafraîchis par l\'air extérieur (freecooling) : la performance est mesurée par l\'électricité CVC (ventilation) par m² et par jour.',
         SANS: 'Salon sans prestation de chauffage ni de rafraîchissement : la performance est mesurée par l\'électricité CVC + gaz (ventilation, fonctionnement de base) par m² et par jour.'
       }[R.cat];
-      C.perf.push('Catégorie du salon : <b>' + h_(CAT.long) + '</b> (' + pourquoi + '). ' + expl);
+      C.perf.push('Catégorie du salon : <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b>, ' + pourquoi + '. ' + expl);
     }
     if (CAT && isN_(pf.v)) {
       var plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison', SANS: 'salons sans prestation' }[R.cat];
@@ -464,11 +464,6 @@
       C.perf.push(ph + '.');
     } else if (CAT) C.perf.push('Indicateur non calculable pour ce salon (données de consommation ou météo insuffisantes) : se référer au kWh/m²/jour (' + fr_(o.kwhM2JourCvc, 2) + ' en CVC + gaz).');
     else C.perf.push('Catégorie du salon non déterminée (météo incomplète sur la période) : se référer au kWh/m²/jour (' + fr_(o.kwhM2JourCvc, 2) + ' en CVC + gaz).');
-    if (R.signIci) {
-      var mT = M.modeleT(P, R.signIci.t);
-      if (mT > 0) C.perf.push('Signature énergétique : à ' + fr_(R.signIci.t) + ' °C extérieurs en moyenne, le salon a consommé ' + fr_(R.signIci.y, 3) + ' kWh/m²/jour en CVC + gaz, pour ' + fr_(mT, 3) +
-        ' attendus d\'après les autres salons (' + pc_(R.signIci.y / mT - 1, true) + ').');
-    }
     if (isN_(o.ecart)) {
       connu = true;
       var Mo = P.modele || {}, dP = o.prevDetail || {}, base = [];
@@ -729,7 +724,7 @@
       [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' des ' + fr_(s.gazSite) + ' MWh du site)' : 'Gaz (GRDF)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont CVC ' + u_(o.cvc, 1, 'MWh')],
       [u_(o.cvcGaz, 1, 'MWh'), 'CVC + gaz'],
-      (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) : 'n.s.', c.unite + ' · ' + c.lib.replace(/ \/ .*$/, '') + ' · ' + c.nom.toLowerCase()] : ['n.s.', 'Indicateur de performance']; })(),
+      (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', c.lib + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1)] : ['n.s.', 'Indicateur de performance']; })(),
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
       R.carbone && R.carbone.ok

@@ -600,7 +600,8 @@
   function pointsSignature_(tous) {
     var auj = aujourdhui();
     return tous.filter(function (s) { return s.ind && s.ind.signature && s.fin && s.fin < auj; }).map(function (s) {
-      return { id: s.id, salon: s.salon, debut: s.debut, an: (s.debut || '').slice(0, 4), t: s.ind.signature.t, y: s.ind.signature.y, cat: s.ind.categorie, v: s.ind.perf.v };
+      return { id: s.id, salon: s.salon, debut: s.debut, an: (s.debut || '').slice(0, 4), t: s.ind.signature.t, y: s.ind.signature.y, cat: s.ind.categorie, v: s.ind.perf.v,
+        prev: typeof s.ind.prevision === 'number' && s.ind.surfaceLouee && s.ind.jours ? s.ind.prevision * 1000 / s.ind.surfaceLouee / s.ind.jours : '' };
     });
   }
   /* ---------- prévision : socle + chauffage + rafraîchissement ---------- */
