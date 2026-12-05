@@ -7,7 +7,7 @@
   'use strict';
   var TZ = 'Europe/Paris';
   var SALON_KEYS = ['id', 'salon', 'debut', 'fin', 'confort', 'halls', 'surface', 'elecParc', 'pv', 'gaz',
-    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets'];
+    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode'];
   var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL'];
   var LIGNE_KEYS = ['id', 'ordre', 'tgbt', 'ligne', 'nb', 'coefs', 'total', 'usage', 'actif'];
 
@@ -63,6 +63,9 @@
       seuilDJF: num_(p.SeuilDJF) === '' ? 25 : num_(p.SeuilDJF),
       coeffPrev: n0_(p.CoeffPrev),
       djuMini: num_(p.DJUmini) === '' ? 2 : num_(p.DJUmini),
+      // catégorie des salons (hiver / été / mi-saison) : seuils en DJU et DJF par jour
+      seuilHiver: num_(p.SeuilHiver) === '' ? 3 : num_(p.SeuilHiver),
+      seuilEte: num_(p.SeuilEte) === '' ? 1 : num_(p.SeuilEte),
       // prévision : socle (kWh/m²/jour) + chauffage (kWh/m²/DJU) + rafraîchissement (kWh/m²/DJF), calés sur les salons mesurés (AUTO) ou saisis (MANUEL)
       prevMode: String(p.PrevMode || 'AUTO').toUpperCase() === 'MANUEL' ? 'MANUEL' : 'AUTO',
       prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
@@ -191,6 +194,7 @@
       ['debut', 'fin', 'dateAvant', 'dateApres'].forEach(function (k) { s[k] = iso_(s[k]); });
       SALON_NUM.forEach(function (k) { s[k] = num_(s[k]); });
       s.confort = String(s.confort || '').toUpperCase();
+      s.mode = CATEGORIES[String(s.mode || '').toUpperCase()] ? String(s.mode).toUpperCase() : '';
       s.fige = String(s.fige || '').toUpperCase() === 'OUI' ? 'OUI' : 'NON';
       s.halls = String(s.halls || '');
       s.salon = String(s.salon);
@@ -518,17 +522,18 @@
     o.pvSite = o.pvParking + o.pvHall;
     o.elecGaz = o.elec + n0_(s.gaz);
     o.parcGaz = n0_(s.elecParc) + n0_(s.gazSite === undefined ? s.gaz : s.gazSite);   // énergie du site : gaz entier, même s'il est partagé
-    var djuC = 0, djf = 0, jm = 0, djuP = 0, djfP = 0;
+    var djuC = 0, djf = 0, jm = 0, djuP = 0, djfP = 0, tSum = 0;
     if (o.jours) {
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {
         var m = meteo[isoFromDayNum_(d)];
         if (m) {
-          var j = djuJour_(m, P); djuC += j.dju; djf += j.djf; jm++;
+          var j = djuJour_(m, P); djuC += j.dju; djf += j.djf; jm++; tSum += j.tmoy;
           djuP += Math.max(0, P.baseDJU - j.tmoy); djfP += Math.max(0, j.tmoy - P.seuilDJF);   // pour la prévision : jamais négatifs
         }
       }
     }
     o.joursMeteo = jm;
+    o.tmoyExt = jm ? tSum / jm : '';
     o.djuCalcules = djuC;
     o.djuRetenus = s.djuForces !== '' ? s.djuForces : djuC;
     o.djuJour = o.jours ? o.djuRetenus / o.jours : '';
@@ -548,7 +553,55 @@
     } else { o.horsTalon = ''; o.pctHorsTalon = ''; }
     o.lignesSaisies = ag.lignesSaisies; o.lignesIncompletes = ag.lignesIncompletes; o.negatifs = ag.negatifs;
     o.temp = tempSalon_(s, T, P);
+    categoriser_(s, o, P);
     return o;
+  }
+  /* ---------- catégorie du salon et indicateur de performance qui lui correspond ----------
+   * HIVER : chauffage, (élec CVC + gaz) / m² / DJU ; ETE : rafraîchissement, élec CVC / m² / DJF ;
+   * MI : mi-saison (freecooling), élec CVC / m² / jour ; SANS : sans prestation, (élec CVC + gaz) / m² / jour.
+   * Automatique d'après la météo (DJU et DJF positifs par jour, seuils des réglages) ; « mode » de la fiche salon pour corriger. */
+  var CATEGORIES = {
+    HIVER: { k: 'HIVER', nom: 'Hiver', long: 'Hiver (chauffage)', unite: 'kWh/m²/DJU', lib: '(Élec CVC + gaz) / m² / DJU', dec: 3, coul: '#2a78d6' },
+    ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', unite: 'kWh/m²/DJF', lib: 'Élec CVC / m² / DJF', dec: 3, coul: '#eb6834' },
+    MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling)', unite: 'kWh/m²/jour', lib: 'Élec CVC / m² / jour', dec: 3, coul: '#1baf7a' },
+    SANS: { k: 'SANS', nom: 'Sans prestation', long: 'Sans chauffage ni rafraîchissement', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#8a94a6' }
+  };
+  var ORDRE_CAT = ['HIVER', 'ETE', 'MI', 'SANS'];
+  function categoriser_(s, o, P) {
+    var cat = '', src = '';
+    var meteoOk = o.jours && (s.djuForces !== '' || o.joursMeteo === o.jours);
+    var dju = o.prevX ? o.prevX.dju : '', djf = o.prevX ? o.prevX.djf : '';
+    o.saison = meteoOk && dju !== '' ? (dju >= P.seuilHiver && dju >= djf ? 'HIVER' : djf >= P.seuilEte ? 'ETE' : 'MI') : '';
+    if (s.mode && CATEGORIES[s.mode]) { cat = s.mode; src = 'manuel'; }
+    else if (o.saison) { cat = o.saison; src = 'auto'; }
+    o.categorie = cat; o.categorieSrc = src;
+    var pf = { cat: cat, v: 'n.s.', unite: cat ? CATEGORIES[cat].unite : '', lib: cat ? CATEGORIES[cat].lib : '' };
+    // salons repris d'Excel sans CVC : pas d'indicateur
+    var sansCvc = s.fige === 'OUI' && s.fCVC === '';
+    var base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
+    if (cat && base && !sansCvc) {
+      if (cat === 'HIVER') { if (o.djuJour !== '' && o.djuJour >= 0.5 && o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base / o.djuJour; }
+      else if (cat === 'ETE') { if (djf !== '' && djf >= 0.3 && o.cvc > 0) pf.v = o.cvc * 1000 / base / djf; }
+      else if (cat === 'MI') { if (o.cvc > 0) pf.v = o.cvc * 1000 / base; }
+      else if (o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base;
+    }
+    // point de la signature énergétique : T extérieure moyenne / (élec CVC + gaz) par m² et par jour
+    o.signature = base && o.tmoyExt !== '' && o.cvcGaz > 0 && !sansCvc ? { t: o.tmoyExt, y: o.cvcGaz * 1000 / base } : null;
+    // gaz en mi-saison : chauffage resté en marche ?
+    o.gazMiSaison = cat === 'MI' && n0_(s.gaz) > 0 && o.cvcGaz > 0 && n0_(s.gaz) / o.cvcGaz >= 0.2;
+    o.perf = pf;
+  }
+  /** Prévision du modèle (kWh/m²/jour) pour une température extérieure moyenne donnée : courbe en V de la signature énergétique */
+  function modeleT(P, t) {
+    var Mo = P.modele || modeleManuel_(P);
+    return (Mo.a || 0) + (Mo.b || 0) * Math.max(0, P.baseDJU - t) + (Mo.c || 0) * Math.max(0, t - P.seuilDJF);
+  }
+  /** Points de la signature énergétique, toutes années (salons terminés) */
+  function pointsSignature_(tous) {
+    var auj = aujourdhui();
+    return tous.filter(function (s) { return s.ind && s.ind.signature && s.fin && s.fin < auj; }).map(function (s) {
+      return { id: s.id, salon: s.salon, debut: s.debut, an: (s.debut || '').slice(0, 4), t: s.ind.signature.t, y: s.ind.signature.y, cat: s.ind.categorie, v: s.ind.perf.v };
+    });
   }
   /* ---------- prévision : socle + chauffage + rafraîchissement ---------- */
   function modeleManuel_(P) { return { a: P.prevSocle, b: P.coeffPrev, c: P.prevClim, source: 'MANUEL' }; }
@@ -716,6 +769,7 @@
       params: X.P, halls: X.halls,
       lignes: X.lignes.map(function (L) { return { id: L.id, tgbt: L.tgbt, ligne: L.ligne, nb: L.nb, coefs: L.coefs, usage: L.usage, total: L.total }; }),
       salons: annee,
+      signature: pointsSignature_(tous),
       meteo: meteoResume_(X.P, X.meteo), hist: (D.srv && D.srv.hist) || [],
       temp: T.err ? { err: T.err } : { cols: T.cols, corr: T.corr, seuilBas: T.seuilBas, seuilHaut: T.seuilHaut, nRows: T.rows.length, url: T.url },
       sheetUrl: (D.srv && D.srv.sheetUrl) || '',
@@ -813,6 +867,7 @@
     }
     SALON_KEYS.forEach(function (k) {
       if (k === 'dechets') { var dq = dechetsPropres_(s.dechets); if (Object.keys(dq).length) o.dechets = dq; return; }
+      if (k === 'mode') { var md = String(s.mode || '').toUpperCase(); if (CATEGORIES[md]) o.mode = md; return; }
       var v = s[k] === undefined || s[k] === null ? '' : s[k];
       if (SALON_NUM.indexOf(k) >= 0) v = num_(v);
       o[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v);
@@ -848,7 +903,7 @@
   root.M = {
     getBootstrap: getBootstrap, getSalonCalcule: getSalonCalcule, getReleves: getReleves,
     preparerSalon: preparerSalon, nettoyerLigne: nettoyerLigne, cfgLigne: cfgLigne, ligneAu: ligneAu, cinq: cinq, num: num_, iso: iso_, maintenant: maintenant,
-    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
+    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, CATEGORIES: CATEGORIES, ORDRE_CAT: ORDRE_CAT, modeleT: modeleT, pointsSignature: pointsSignature_, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
     /* pour rapports.js : tous les salons calculés (toutes années) et les données de base */
     tousCalcules: function (D) {
       return tout(D);

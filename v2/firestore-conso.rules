@@ -34,7 +34,7 @@
       allow read: if true;
       allow create, update: if cEdit() && id.size() <= 20 && request.resource.data.id == id
         && request.resource.data.keys().hasOnly(['id', 'salon', 'debut', 'fin', 'confort', 'halls', 'surface', 'elecParc', 'pv', 'gaz',
-          'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets']);
+          'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode']);
       allow delete: if cEdit();
     }
     match /ConsoReleves/{id} {
