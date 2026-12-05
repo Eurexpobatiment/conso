@@ -194,7 +194,7 @@
       ['debut', 'fin', 'dateAvant', 'dateApres'].forEach(function (k) { s[k] = iso_(s[k]); });
       SALON_NUM.forEach(function (k) { s[k] = num_(s[k]); });
       s.confort = String(s.confort || '').toUpperCase();
-      s.mode = CATEGORIES[String(s.mode || '').toUpperCase()] ? String(s.mode).toUpperCase() : '';
+      s.mode = modeCat_(s.mode);
       s.fige = String(s.fige || '').toUpperCase() === 'OUI' ? 'OUI' : 'NON';
       s.halls = String(s.halls || '');
       s.salon = String(s.salon);
@@ -558,15 +558,16 @@
   }
   /* ---------- catégorie du salon et indicateur de performance qui lui correspond ----------
    * HIVER : chauffage, (élec CVC + gaz) / m² / DJU ; ETE : rafraîchissement, élec CVC / m² / DJF ;
-   * MI : mi-saison (freecooling), élec CVC / m² / jour ; SANS : sans prestation, (élec CVC + gaz) / m² / jour.
+   * MI : mi-saison, sans chauffage ni rafraîchissement (freecooling ou aucune prestation), (élec CVC + gaz) / m² / jour.
+   * (l'ancienne catégorie SANS « sans prestation » est réunie à MI : un mode SANS enregistré est lu comme MI)
    * Automatique d'après la météo (DJU et DJF positifs par jour, seuils des réglages) ; « mode » de la fiche salon pour corriger. */
   var CATEGORIES = {
     HIVER: { k: 'HIVER', nom: 'Hiver', long: 'Hiver (chauffage)', unite: 'kWh/m²/DJU', lib: '(Élec CVC + gaz) / m² / DJU', dec: 3, coul: '#2a78d6' },
     ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', unite: 'kWh/m²/DJF', lib: 'Élec CVC / m² / DJF', dec: 3, coul: '#eb6834' },
-    MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling)', unite: 'kWh/m²/jour', lib: 'Élec CVC / m² / jour', dec: 3, coul: '#1baf7a' },
-    SANS: { k: 'SANS', nom: 'Sans prestation', long: 'Sans chauffage ni rafraîchissement', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#8a94a6' }
+    MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling ou sans prestation)', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#1baf7a' }
   };
-  var ORDRE_CAT = ['HIVER', 'ETE', 'MI', 'SANS'];
+  var ORDRE_CAT = ['HIVER', 'ETE', 'MI'];
+  function modeCat_(m) { m = String(m || '').toUpperCase(); if (m === 'SANS') m = 'MI'; return CATEGORIES[m] ? m : ''; }
   function categoriser_(s, o, P) {
     var cat = '', src = '';
     var meteoOk = o.jours && (s.djuForces !== '' || o.joursMeteo === o.jours);
@@ -582,7 +583,6 @@
     if (cat && base && !sansCvc) {
       if (cat === 'HIVER') { if (o.djuJour !== '' && o.djuJour >= 0.5 && o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base / o.djuJour; }
       else if (cat === 'ETE') { if (djf !== '' && djf >= 0.3 && o.cvc > 0) pf.v = o.cvc * 1000 / base / djf; }
-      else if (cat === 'MI') { if (o.cvc > 0) pf.v = o.cvc * 1000 / base; }
       else if (o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base;
     }
     // point de la signature énergétique : T extérieure moyenne / (élec CVC + gaz) par m² et par jour
@@ -868,7 +868,7 @@
     }
     SALON_KEYS.forEach(function (k) {
       if (k === 'dechets') { var dq = dechetsPropres_(s.dechets); if (Object.keys(dq).length) o.dechets = dq; return; }
-      if (k === 'mode') { var md = String(s.mode || '').toUpperCase(); if (CATEGORIES[md]) o.mode = md; return; }
+      if (k === 'mode') { var md = modeCat_(s.mode); if (md) o.mode = md; return; }
       var v = s[k] === undefined || s[k] === null ? '' : s[k];
       if (SALON_NUM.indexOf(k) >= 0) v = num_(v);
       o[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v);

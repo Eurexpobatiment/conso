@@ -333,7 +333,7 @@
     R.jours.forEach(function (j) { if (j.ext && j.int) { xs.push(j.ext.tmoy); ys.push(j.int.moy); } });
     R.corr = xs.length >= 4 ? pearson_(xs, ys) : null;
     var an = s.debut.slice(0, 4), cat = s.ind.categorie;
-    // comparaison avec les salons de la même catégorie (hiver / été / mi-saison / sans prestation) : même année, ou toutes années s'ils sont trop peu
+    // comparaison avec les salons de la même catégorie (hiver / été / mi-saison) : même année, ou toutes années s'ils sont trop peu
     R.cat = cat;
     var dansCat = function (x) { return cat && x.debut && x.ind && x.ind.perf && x.ind.perf.cat === cat && isN_(x.ind.perf.v) && x.ind.perf.v > 0; };
     var cmp = tous.filter(function (x) { return dansCat(x) && x.debut.slice(0, 4) === an; });
@@ -444,13 +444,12 @@
       var expl = {
         HIVER: 'La performance est mesurée par l\'énergie de chauffage, ventilation et climatisation (électricité CVC + gaz) rapportée à la surface louée et aux degrés-jours de chauffage (DJU).',
         ETE: 'La performance est mesurée par l\'électricité de chauffage, ventilation et climatisation (CVC) rapportée à la surface louée et aux degrés-jours de rafraîchissement (DJF).',
-        MI: 'Les halls sont rafraîchis par l\'air extérieur (freecooling) : la performance est mesurée par l\'électricité CVC (ventilation) par m² et par jour.',
-        SANS: 'Salon sans prestation de chauffage ni de rafraîchissement : la performance est mesurée par l\'électricité CVC + gaz (ventilation, fonctionnement de base) par m² et par jour.'
+        MI: 'Salon de mi-saison, sans chauffage ni rafraîchissement : les halls sont ventilés, le cas échéant rafraîchis par l\'air extérieur (freecooling). La performance est mesurée par l\'électricité CVC + gaz (ventilation, fonctionnement de base) par m² et par jour.'
       }[R.cat];
       C.perf.push('Catégorie du salon : <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b>, ' + pourquoi + '. ' + expl);
     }
     if (CAT && isN_(pf.v)) {
-      var plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison', SANS: 'salons sans prestation' }[R.cat];
+      var plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison' }[R.cat];
       var ph = 'Indicateur ' + h_(CAT.lib) + ' : <b>' + fr_(pf.v, 3) + ' ' + CAT.unite + '</b>';
       if (R.mediane !== null) {
         connu = true;
@@ -539,7 +538,7 @@
     if (R.comp.length < 2) return '';
     var col = function (x) { return x.ici ? CH.fonce : CH.vertClair; };
     var leg = [{ name: 'Autres salons', color: CH.vertClair }, { name: 'Ce salon', color: CH.fonce }];
-    var CAT = M.CATEGORIES[R.cat] || {}, plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison', SANS: 'salons sans prestation' }[R.cat] || 'salons';
+    var CAT = M.CATEGORIES[R.cat] || {}, plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison' }[R.cat] || 'salons';
     return barresH({ title: CAT.lib + ' (' + CAT.unite + ') — ' + plur + ' ' + R.compAns, legend: leg, w: 760,
       rows: R.comp.map(function (x) {
         var n = x.salon.length > 26 ? x.salon.slice(0, 25) + '…' : x.salon;
@@ -566,7 +565,7 @@
     g += '<text transform="translate(16,' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="#64748B">kWh/m²/jour</text>';
     var d = ''; for (var tt = t0; tt <= t1 + 1e-9; tt += 0.25) d += (d ? 'L' : 'M') + X(tt).toFixed(1) + ' ' + Y(M.modeleT(P, tt)).toFixed(1);
     g += '<path d="' + d + '" fill="none" stroke="#334155" stroke-opacity=".6" stroke-width="1.6" stroke-dasharray="6 4"/>';
-    R.sign.forEach(function (p) { var c = (CAT[p.cat] || CAT.SANS).coul; if (p.y > top) return; g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-opacity=".8"/>'; });
+    R.sign.forEach(function (p) { var c = (CAT[p.cat] || CAT.MI).coul; if (p.y > top) return; g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-opacity=".8"/>'; });
     var ic = R.signIci, cx = X(ic.t), cy = Y(ic.y);
     g += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="8" fill="#004C46" stroke="#fff" stroke-width="2"/>';
     var nom = R.s.salon.length > 28 ? R.s.salon.slice(0, 27) + '…' : R.s.salon, droite = cx < L + pw * 0.7;

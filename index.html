@@ -524,7 +524,7 @@ window.chargerOngletEau = function(){
         <div><label class="f">Début</label><input type="date" id="fDebut"></div>
         <div><label class="f">Fin</label><input type="date" id="fFin"></div>
         <div><label class="f">Confort</label><select id="fConfort"><option value="">—</option><option>OUI</option><option>NON</option></select></div>
-        <div><label class="f">Mode <span class="muted">chauffage / rafraîchissement</span></label><select id="fMode" title="Catégorie du salon pour les indicateurs de performance : automatique d'après la météo, ou à corriger"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage (hiver)</option><option value="ETE">Rafraîchissement (été)</option><option value="MI">Freecooling (mi-saison)</option><option value="SANS">Aucune prestation</option></select></div>
+        <div><label class="f">Mode <span class="muted">chauffage / rafraîchissement</span></label><select id="fMode" title="Catégorie du salon pour les indicateurs de performance : automatique d'après la météo, ou à corriger"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage (hiver)</option><option value="ETE">Rafraîchissement (été)</option><option value="MI">Freecooling ou aucune prestation (mi-saison)</option></select></div>
         <div><label class="f">Surface saisie (m²) <span class="muted">si aucun hall coché</span></label><input inputmode="decimal" id="fSurface"></div>
         <div class="wide"><label class="f">Halls loués · <span id="fHallsTot"></span></label><div class="chips" id="fHalls"></div></div>
         <div class="wide"><label class="f">Plan · halls utilisés</label><div class="plan"><div id="fPlan"></div><div class="cap">Plan du RDC (fond AutoCAD) — toucher un hall pour le cocher / décocher.</div></div></div>
@@ -1004,7 +1004,7 @@ function renderSalonRes(s){
     }).join(' · ')+'. Répartition au prorata des jours (jours communs partagés à parts égales, jours seuls à l\'évènement présent) ; la surface de l\'espace partagé est comptée pour la même part ('+fmt(o.surfacePartageeRetiree,0)+' m² retirés).'+
     '<div class="muted" style="margin-top:4px">Il suffit de saisir les index du TGBT partagé sur un seul des évènements. Le TGBT de chaque hall se règle dans Réglages › Halls.</div></div>';
   }
-  if(o.gazMiSaison)ban+='<div class="banner warn">Salon de mi-saison (freecooling) avec '+fmt(s.gaz)+' MWh de gaz, soit '+Math.round(s.gaz/o.cvcGaz*100)+' % du CVC + gaz : chauffage resté en marche ?</div>';
+  if(o.gazMiSaison)ban+='<div class="banner warn">Salon de mi-saison (sans chauffage ni rafraîchissement) avec '+fmt(s.gaz)+' MWh de gaz, soit '+Math.round(s.gaz/o.cvcGaz*100)+' % du CVC + gaz : chauffage resté en marche ?</div>';
   $('psBanner').innerHTML=ban;
   var u=$('btnUnfreeze'); if(u)u.onclick=function(){
     if(!confirm('Remplacer les valeurs Excel par le calcul à partir des index de l\'application ?'))return;
@@ -1860,7 +1860,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     box.onclick = function (e) { var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r != null) openSalon(ss[+r].id); };
   }
 
-  /* 2. Indicateur de performance par catégorie (hiver / été / mi-saison / sans prestation), trié croissant */
+  /* 2. Indicateur de performance par catégorie (hiver / été / mi-saison : freecooling ou sans prestation), trié croissant */
   function drawRatio() {
     var bx = document.getElementById('chKwhM2'); if (!bx || !B) return;
     var CAT = M.CATEGORIES, ORD = M.ORDRE_CAT;
@@ -1897,7 +1897,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var s = ss[+r], o = s.ind;
       var det = cat === 'HIVER' ? 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.djuRetenus) + ' DJU'
         : cat === 'ETE' ? 'Élec CVC ' + fmt(o.cvc) + ' MWh · ' + fmt(o.prevX ? o.prevX.djf * o.jours : '', 1) + ' DJF'
-        : cat === 'MI' ? 'Élec CVC ' + fmt(o.cvc) + ' MWh · ' + fmt(o.jours, 0) + ' j' : 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.jours, 0) + ' j';
+        : 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.jours, 0) + ' j';
       showTip(e, '<b>' + esc(s.salon) + '</b>' + fmt(o.perf.v, 3) + ' ' + C.unite + (o.categorieSrc === 'manuel' ? ' <span class="muted">(catégorie choisie dans la fiche)</span>' : '') +
         '<br><span class="muted">' + det + ' · ' + fmt(o.surfaceLouee, 0) + ' m²' + (isNum(o.tmoyExt) ? ' · ' + fmt(o.tmoyExt, 1) + ' °C ext.' : '') + '</span>');
     };
@@ -1945,7 +1945,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     // points : années précédentes d'abord (creux), année de suivi par-dessus (pleins)
     var ordre = pts.slice().sort(function (a, b) { return (a.an === cur) - (b.an === cur); });
     ordre.forEach(function (p, i) {
-      var c = (CAT[p.cat] || CAT.SANS).coul, plein = p.an === cur;
+      var c = (CAT[p.cat] || CAT.MI).coul, plein = p.an === cur;
       if (p.y > y1) { var xx = X(p.t), yy = T + 6; g += '<path d="M' + xx.toFixed(1) + ' ' + (yy - 6) + 'L' + (xx + 6).toFixed(1) + ' ' + (yy + 5) + 'L' + (xx - 6).toFixed(1) + ' ' + (yy + 5) + 'Z" fill="' + (plein ? c : 'transparent') + '" stroke="' + c + '" stroke-width="1.6" data-i="' + i + '" style="cursor:pointer"/>'; return; }
       g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (plein ? 5.5 : 4.5) + '" fill="' + (plein ? c : 'transparent') + '" stroke="' + (plein ? cssv('--surface') || '#fff' : c) + '" stroke-width="' + (plein ? 1.5 : 1.8) + '" data-i="' + i + '" style="cursor:pointer"/>';
     });
