@@ -1979,7 +1979,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
       g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (plein ? 5.5 : 4.5) + '" fill="' + (plein ? c : 'transparent') + '" stroke="' + (plein ? cssv('--surface') || '#fff' : c) + '" stroke-width="' + (plein ? 1.5 : 1.8) + '" data-i="' + i + '" style="cursor:pointer"/>' + (q && !hit ? '</g>' : '');
     });
     g += etiq;
-    if (horsEch) g += '<text x="' + (W - R - 4) + '" y="' + (T + ph - 6) + '" text-anchor="end" class="muted" style="font-size:10px">▲ ' + horsEch + ' salon' + (horsEch > 1 ? 's' : '') + ' au-dessus de ' + fmt(y1, 1) + ' (survoler pour la valeur)</text>';
+    if (horsEch) g += '<text x="' + (W - R - 4) + '" y="' + (T + 26) + '" text-anchor="end" class="muted" style="font-size:10px">▲ ' + horsEch + ' salon' + (horsEch > 1 ? 's' : '') + ' au-dessus de ' + fmt(y1, 1) + ' (survoler pour la valeur)</text>';
     bx.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
     bx.onmousemove = function (e) {
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var p = ordre[+r], c = CAT[p.cat], m = M.modeleT(P, p.t);
