@@ -568,9 +568,9 @@
    * (l'ancienne catégorie SANS « sans prestation » est réunie à MI : un mode SANS enregistré est lu comme MI)
    * Automatique d'après la météo (DJU et DJF positifs par jour, seuils des réglages) ; « mode » de la fiche salon pour corriger. */
   var CATEGORIES = {
-    HIVER: { k: 'HIVER', nom: 'Hiver', long: 'Hiver (chauffage)', unite: 'kWh/m²/DJU', lib: '(Élec CVC + gaz) / m² / DJU', dec: 3, coul: '#2a78d6' },
-    ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', unite: 'kWh/m²/DJF', lib: 'Élec CVC / m² / DJF', dec: 3, coul: '#eb6834' },
-    MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling ou sans prestation)', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#1baf7a' }
+    HIVER: { k: 'HIVER', nom: 'Hiver', long: 'Hiver (chauffage)', mode: 'Chauffage', unite: 'kWh/m²/DJU', lib: '(Élec CVC + gaz) / m² / DJU', dec: 3, coul: '#2a78d6' },
+    ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', mode: 'Rafraîchissement', unite: 'kWh/m²/DJF', lib: 'Élec CVC / m² / DJF', dec: 3, coul: '#eb6834' },
+    MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling ou sans prestation)', mode: 'Freecooling ou aucune prestation', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#1baf7a' }
   };
   var ORDRE_CAT = ['HIVER', 'ETE', 'MI'];
   function modeCat_(m) { m = String(m || '').toUpperCase(); if (m === 'SANS') m = 'MI'; return CATEGORIES[m] ? m : ''; }
