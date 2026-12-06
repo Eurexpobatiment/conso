@@ -623,8 +623,8 @@
     appliquerPrev_(o, P.modele || modeleManuel_(P));
     return o;
   }
-  /* ---------- gaz des cuisines des restaurants ----------
-   * Le compteur gaz du site compte aussi les cuisines des restaurants. Ce gaz n'est pas du CVC :
+  /* ---------- gaz des cuisines des restaurants et de l'ECS (eau chaude sanitaire) ----------
+   * Le compteur gaz du site compte aussi les cuisines des restaurants et l'ECS. Ce gaz n'est pas du CVC :
    * - salons sans chauffage (mi-saison : freecooling ou aucune prestation ; été : rafraîchissement) : tout le gaz est compté en cuisine ;
    * - salons chauffés (ou catégorie inconnue) : un talon cuisine (kWh/m²/jour, calé sur les salons sans chauffage ou saisi dans Réglages) est retiré du gaz.
    * Le gaz reste entier dans l'énergie du site, élec + gaz et le bilan carbone ; seuls élec CVC + gaz et les ratios de performance l'excluent. */
