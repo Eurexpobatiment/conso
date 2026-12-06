@@ -525,6 +525,7 @@ window.chargerOngletEau = function(){
         <div><label class="f">Fin</label><input type="date" id="fFin"></div>
         <div><label class="f">Confort</label><select id="fConfort"><option value="">—</option><option>OUI</option><option>NON</option></select></div>
         <div><label class="f">Mode <span class="muted">chauffage / rafraîchissement</span></label><select id="fMode" title="Catégorie du salon pour les indicateurs de performance : automatique d'après la météo, ou à corriger"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage (hiver)</option><option value="ETE">Rafraîchissement (été)</option><option value="MI">Freecooling ou aucune prestation (mi-saison)</option></select></div>
+        <div><label class="f">Consigne de rafraîchissement (°C) <span class="muted">vide = seuil des réglages</span></label><input inputmode="decimal" id="fConsFroid" title="Seuil des DJF de ce salon : rafraîchissement au-dessus de cette température extérieure (ex. 18 °C pour un évènement sportif)"></div>
         <div><label class="f">Surface saisie (m²) <span class="muted">si aucun hall coché</span></label><input inputmode="decimal" id="fSurface"></div>
         <div class="wide"><label class="f">Halls loués · <span id="fHallsTot"></span></label><div class="chips" id="fHalls"></div></div>
         <div class="wide"><label class="f">Plan · halls utilisés</label><div class="plan"><div id="fPlan"></div><div class="cap">Plan du RDC (fond AutoCAD) — toucher un hall pour le cocher / décocher.</div></div></div>
@@ -933,7 +934,7 @@ function openSalon(id){
   $('psTitle').textContent=id?s.salon:'Nouveau salon';
   $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fConfort').value=s.confort; $('fMode').value=s.mode||'';
   $('fSurface').value=v2s(s.surface); $('fGaz').value=v2s(s.gazSite!==undefined?s.gazSite:s.gaz); $('fElecParc').value=v2s(s.elecParc); $('fPV').value=v2s(s.pv);
-  $('fDJU').value=v2s(s.djuForces); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
+  $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.consigneFroid); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
   renderDechetsForm(s);
   selHalls={}; (s.halls||'').split(/\s*,\s*/).filter(String).forEach(function(h){selHalls[h]=1});
   renderHallChips();
@@ -967,7 +968,7 @@ function renderSalonRes(s){
   try{renderCarbone(s)}catch(e){console.warn(e);$('psCarb').innerHTML=''}
   var R=[['Élec halls',fmt(o.elec)+' MWh'],['CVC',fmt(o.cvc)+' MWh'],['Force motrice',fmt(o.fm)+' MWh'],['Éclairage',fmt(o.ecl)+' MWh'],['Autres',fmt(o.autres)+' MWh'],
     ['Élec + gaz',fmt(o.elecGaz)+' MWh'],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],[(s.gazPart!==''&&s.gazPart!==undefined?'Gaz (part de l\'évènement, '+Math.round(s.gazPart*100)+' % du site)':'Gaz'),fmt(s.gaz)+' MWh'+(s.gazPart!==''&&s.gazPart!==undefined?' <span class="muted" style="font-weight:400">sur '+fmt(s.gazSite)+'</span>':'')],['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
-    ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour',fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['Catégorie',catTxt(s)],[o.perf&&o.perf.cat?esc(o.perf.lib):'Indicateur de performance',perfTxt(o)],['T extérieure moyenne',isNum(o.tmoyExt)?fmt(o.tmoyExt,1)+' °C':'—'],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh'+(o.prevDetail?' <span class="muted" style="font-weight:400">socle '+fmt(o.prevDetail.socle,1)+' + chauffage '+fmt(o.prevDetail.chauffage,1)+' + rafraîch. '+fmt(o.prevDetail.clim,1)+'</span>':''):fmt(o.prevision)],
+    ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour'+(isNum(o.consigneFroid)?' <span class="muted" style="font-weight:400">(consigne '+fmt(o.consigneFroid,1)+' °C)</span>':''),fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['Catégorie',catTxt(s)],[o.perf&&o.perf.cat?esc(o.perf.lib):'Indicateur de performance',perfTxt(o)],['T extérieure moyenne',isNum(o.tmoyExt)?fmt(o.tmoyExt,1)+' °C':'—'],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh'+(o.prevDetail?' <span class="muted" style="font-weight:400">socle '+fmt(o.prevDetail.socle,1)+' + chauffage '+fmt(o.prevDetail.chauffage,1)+' + rafraîch. '+fmt(o.prevDetail.clim,1)+'</span>':''):fmt(o.prevision)],
     ['Écart / prévision',pct(o.ecart)],['Hors talon',isNum(o.horsTalon)?fmt(o.horsTalon)+' MWh ('+pct(o.pctHorsTalon).replace('+','')+')':'—'],
     ['Lignes saisies',o.lignesSaisies+(o.lignesIncompletes?' · '+o.lignesIncompletes+' incomplète(s)':'')]];
   try{ // bilan carbone (détail dans l'encart Bilan carbone)
@@ -1015,7 +1016,7 @@ function formSalon(){
   var s=editSalon, n=function(id){var v=parseNum($(id).value);return isNum(v)?v:''};
   return {id:s.id,salon:$('fSalon').value.trim(),debut:$('fDebut').value,fin:$('fFin').value,confort:$('fConfort').value,mode:$('fMode').value,
     halls:B.halls.filter(function(h){return selHalls[h.hall]}).map(function(h){return h.hall}).join(', '),
-    surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
+    surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),consigneFroid:n('fConsFroid'),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
     dateAvant:s.dateAvant||'',dateApres:s.dateApres||'',fige:s.fige||'NON',fElec:v0(s.fElec),fCVC:v0(s.fCVC),fFM:v0(s.fFM),fECL:v0(s.fECL),notes:$('fNotes').value,dechets:formDechets(s)};
 }
 /* ===== Déchets et bilan carbone (fiche salon) ===== */

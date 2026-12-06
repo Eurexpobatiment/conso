@@ -370,7 +370,7 @@
             : dj > 0 ? 'Période douce (' + fr_(dj) + ' DJU/jour) : besoin de chauffage faible.'
               : 'Pas de besoin de chauffage : température moyenne au-dessus de la base DJU (' + fr_(P.baseDJU, 0) + ' °C).');
       }
-      if (isN_(o.djfJour) && o.djfJour > 0) C.meteo.push('Chaleur : ' + fr_(o.djfJour) + ' DJF/jour au-dessus de ' + fr_(P.seuilDJF, 0) + ' °C, besoin de rafraîchissement.');
+      if (isN_(o.djfJour) && o.djfJour > 0) C.meteo.push('Chaleur : ' + fr_(o.djfJour) + ' DJF/jour au-dessus de ' + fr_(o.seuilDJF !== undefined ? o.seuilDJF : P.seuilDJF, 1) + ' °C' + (isN_(o.consigneFroid) ? ' (consigne de rafraîchissement du salon)' : '') + ', besoin de rafraîchissement.');
       if (isN_(R.amplitude) && R.amplitude >= 12) C.meteo.push('Forte amplitude jour / nuit (' + fr_(R.amplitude) + ' °C en moyenne) : les relances du matin pèsent sur la consommation.');
     } else C.meteo.push('Aucune donnée météo sur la période (onglet Météo › Mettre à jour).');
     // ---- Températures des halls
@@ -500,6 +500,7 @@
     if (o.jours && o.joursMeteo < o.jours) C.qualite.push('Météo disponible pour ' + o.joursMeteo + ' jour(s) sur ' + o.jours + '.');
     if (t.nonRelies && t.nonRelies.length) C.qualite.push('Halls sans colonne de température associée : ' + t.nonRelies.map(function (x) { return h_(x); }).join(', ') + '.');
     if (s.fige === 'OUI') C.qualite.push('Valeurs élec / CVC / FM / ECL reprises de l\'ancien classeur Excel (salon figé).');
+    if (isN_(o.consigneFroid)) C.qualite.push('Consigne de rafraîchissement du salon : ' + fr_(o.consigneFroid, 1) + ' °C. Les DJF sont comptés au-dessus de cette température (au lieu de ' + fr_(P.seuilDJF, 0) + ' °C pour les autres salons).');
     if (s.djuForces !== '') C.qualite.push('DJU forcés à ' + fr_(s.djuForces, 1) + ' (calculés : ' + fr_(o.djuCalcules, 1) + ').');
     var manq = R.jours.filter(function (j) { return !j.site; }).length;
     if (manq) C.qualite.push('Consommation du site absente de Conso_Site pour ' + manq + ' jour(s) du salon.');

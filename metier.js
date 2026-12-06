@@ -7,8 +7,8 @@
   'use strict';
   var TZ = 'Europe/Paris';
   var SALON_KEYS = ['id', 'salon', 'debut', 'fin', 'confort', 'halls', 'surface', 'elecParc', 'pv', 'gaz',
-    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode'];
-  var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL'];
+    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode', 'consigneFroid'];
+  var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL', 'consigneFroid'];
   var LIGNE_KEYS = ['id', 'ordre', 'tgbt', 'ligne', 'nb', 'coefs', 'total', 'usage', 'actif'];
 
   /* ---------- utilitaires (mêmes règles que le script) ---------- */
@@ -523,12 +523,16 @@
     o.elecGaz = o.elec + n0_(s.gaz);
     o.parcGaz = n0_(s.elecParc) + n0_(s.gazSite === undefined ? s.gaz : s.gazSite);   // énergie du site : gaz entier, même s'il est partagé
     var djuC = 0, djf = 0, jm = 0, djuP = 0, djfP = 0, tSum = 0;
+    // consigne de rafraîchissement propre au salon (ex. HYROX à 18 °C) : seuil de ses DJF ; vide = seuil des réglages
+    var cf = typeof s.consigneFroid === 'number' && isFinite(s.consigneFroid) ? s.consigneFroid : '';
+    o.seuilDJF = cf !== '' ? cf : P.seuilDJF; o.consigneFroid = cf;
     if (o.jours) {
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {
         var m = meteo[isoFromDayNum_(d)];
         if (m) {
-          var j = djuJour_(m, P); djuC += j.dju; djf += j.djf; jm++; tSum += j.tmoy;
-          djuP += Math.max(0, P.baseDJU - j.tmoy); djfP += Math.max(0, j.tmoy - P.seuilDJF);   // pour la prévision : jamais négatifs
+          var j = djuJour_(m, P), jf = j.tmoy - o.seuilDJF; if (P.djuNegatifs !== 'OUI') jf = Math.max(0, jf);
+          djuC += j.dju; djf += jf; jm++; tSum += j.tmoy;
+          djuP += Math.max(0, P.baseDJU - j.tmoy); djfP += Math.max(0, j.tmoy - o.seuilDJF);   // pour la prévision : jamais négatifs
         }
       }
     }
