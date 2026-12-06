@@ -227,6 +227,7 @@ body.ro #pSalon .form .cap{display:none}
 <h2>Signature énergétique des salons</h2>
 <div class="legend" id="signLegend"></div>
 <div class="small muted" style="margin:2px 0 6px">Un point par salon terminé : température extérieure moyenne pendant le salon / élec CVC + gaz par m² et par jour. Au-dessus de la courbe du modèle : plus que prévu ; en dessous : mieux que prévu.</div>
+<div style="display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap"><input id="signQ" list="signListe" placeholder="Rechercher un salon…" autocomplete="off" style="max-width:260px"><datalist id="signListe"></datalist><button class="btn" id="signQx" type="button" title="Effacer la recherche" style="display:none">✕</button><span class="small muted" id="signQn"></span></div>
 <div class="chartbox" id="chSign"></div>
 </div>
     <div class="card">
@@ -1913,13 +1914,26 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     bx.onclick = function (e) { var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r != null) openSalon(ss[+r].id); };
   }
 
+  function sansAcc(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
   /* 3. Signature énergétique : T extérieure moyenne / (élec CVC + gaz) kWh/m²/jour, courbe en V du modèle de prévision */
   function drawSignature() {
     var bx = document.getElementById('chSign'); if (!bx || !B) return;
     var CAT = M.CATEGORIES, ORD = M.ORDRE_CAT, P = B.params, cur = String(P.annee);
     var prec = true; try { prec = localStorage.getItem('conso_sign_prec') !== 'non'; } catch (e) {}
     var all = (B.signature || []).filter(function (p) { return isNum(p.t) && isNum(p.y) && p.y > 0; });
-    var pts = all.filter(function (p) { return p.an === cur || prec; });
+    // recherche d'un salon : ses points (toutes années) sont mis en avant et nommés, les autres estompés
+    var qIn = document.getElementById('signQ'), q = sansAcc(qIn ? qIn.value : '');
+    var trouve = function (p) { return q && sansAcc(p.salon).indexOf(q) >= 0; };
+    var pts = all.filter(function (p) { return p.an === cur || prec || trouve(p); });
+    var nT = pts.filter(trouve).length;
+    var dl = document.getElementById('signListe');
+    if (dl) { var vus = {}; dl.innerHTML = all.map(function (p) { return p.salon; }).filter(function (n) { if (vus[n]) return false; vus[n] = 1; return true; }).sort(function (a, b) { return a.localeCompare(b, 'fr'); }).map(function (n) { return '<option value="' + esc(n) + '">'; }).join(''); }
+    if (qIn && !qIn._lie) {
+      qIn._lie = 1; qIn.oninput = function () { drawSignature(); };
+      document.getElementById('signQx').onclick = function () { qIn.value = ''; drawSignature(); qIn.focus(); };
+    }
+    if (document.getElementById('signQx')) document.getElementById('signQx').style.display = q ? '' : 'none';
+    var qn = document.getElementById('signQn'); if (qn) qn.textContent = q ? (nT ? nT + ' point' + (nT > 1 ? 's' : '') + ' trouvé' + (nT > 1 ? 's' : '') : 'Aucun salon terminé ne correspond') : '';
     var nPrec = all.filter(function (p) { return p.an !== cur; }).length;
     var leg = document.getElementById('signLegend');
     if (leg) {
@@ -1951,12 +1965,20 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     var d = ''; for (var tt = t0; tt <= t1 + 1e-9; tt += 0.25) { var v = M.modeleT(P, tt); d += (d ? 'L' : 'M') + X(tt).toFixed(1) + ' ' + Y(v).toFixed(1); }
     g += '<path d="' + d + '" fill="none" style="stroke:var(--text)" stroke-opacity=".65" stroke-width="1.6" stroke-dasharray="6 4"/>';
     // points : années précédentes d'abord (creux), année de suivi par-dessus (pleins)
-    var ordre = pts.slice().sort(function (a, b) { return (a.an === cur) - (b.an === cur); });
+    var ordre = pts.slice().sort(function (a, b) { return (trouve(a) - trouve(b)) || ((a.an === cur) - (b.an === cur)); });
+    var etiq = '';
     ordre.forEach(function (p, i) {
-      var c = (CAT[p.cat] || CAT.MI).coul, plein = p.an === cur;
-      if (p.y > y1) { var xx = X(p.t), yy = T + 6; g += '<path d="M' + xx.toFixed(1) + ' ' + (yy - 6) + 'L' + (xx + 6).toFixed(1) + ' ' + (yy + 5) + 'L' + (xx - 6).toFixed(1) + ' ' + (yy + 5) + 'Z" fill="' + (plein ? c : 'transparent') + '" stroke="' + c + '" stroke-width="1.6" data-i="' + i + '" style="cursor:pointer"/>'; return; }
-      g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (plein ? 5.5 : 4.5) + '" fill="' + (plein ? c : 'transparent') + '" stroke="' + (plein ? cssv('--surface') || '#fff' : c) + '" stroke-width="' + (plein ? 1.5 : 1.8) + '" data-i="' + i + '" style="cursor:pointer"/>';
+      var c = (CAT[p.cat] || CAT.MI).coul, plein = p.an === cur, hit = trouve(p);
+      if (q && !hit) g += '<g opacity=".18">';
+      if (hit) {
+        var hx = X(p.t), hy = p.y > y1 ? T + 6 : Y(p.y);
+        g += '<circle cx="' + hx.toFixed(1) + '" cy="' + hy.toFixed(1) + '" r="11" fill="none" stroke="' + c + '" stroke-width="2.5"/>';
+        etiq += '<text x="' + (hx + (hx > W - 160 ? -14 : 14)).toFixed(1) + '" y="' + (hy + 4).toFixed(1) + '" text-anchor="' + (hx > W - 160 ? 'end' : 'start') + '" style="font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--surface,#fff);stroke-width:4px;stroke-linejoin:round;fill:var(--text)">' + esc(p.salon) + ' ' + p.an + '</text>';
+      }
+      if (p.y > y1) { var xx = X(p.t), yy = T + 6; g += '<path d="M' + xx.toFixed(1) + ' ' + (yy - 6) + 'L' + (xx + 6).toFixed(1) + ' ' + (yy + 5) + 'L' + (xx - 6).toFixed(1) + ' ' + (yy + 5) + 'Z" fill="' + (plein ? c : 'transparent') + '" stroke="' + c + '" stroke-width="1.6" data-i="' + i + '" style="cursor:pointer"/>' + (q && !hit ? '</g>' : ''); return; }
+      g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (plein ? 5.5 : 4.5) + '" fill="' + (plein ? c : 'transparent') + '" stroke="' + (plein ? cssv('--surface') || '#fff' : c) + '" stroke-width="' + (plein ? 1.5 : 1.8) + '" data-i="' + i + '" style="cursor:pointer"/>' + (q && !hit ? '</g>' : '');
     });
+    g += etiq;
     if (horsEch) g += '<text x="' + (W - R - 4) + '" y="' + (T + ph - 6) + '" text-anchor="end" class="muted" style="font-size:10px">▲ ' + horsEch + ' salon' + (horsEch > 1 ? 's' : '') + ' au-dessus de ' + fmt(y1, 1) + ' (survoler pour la valeur)</text>';
     bx.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
     bx.onmousemove = function (e) {
