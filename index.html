@@ -1945,7 +1945,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     }
     if (!pts.length) { bx.innerHTML = '<div class="empty">Pas encore de salon terminé avec météo et CVC.</div>'; return; }
     var W = bx.clientWidth || 600, H = 340, L = 50, R = 14, T = 12, Bm = 36, pw = W - L - R, ph = H - T - Bm;
-    var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1);
+    var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.max(30, Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1));   // jusqu'à 30 °C au moins : branche rafraîchissement lisible
     // échelle : quelques petits salons très consommateurs par m² écraseraient le nuage ; au-delà du plafond, ils sont posés en haut (▲)
     var ysT = pts.map(function (p) { return p.y; }).sort(function (a, b) { return a - b; }), q9 = ysT[Math.floor((ysT.length - 1) * 0.9)];
     var mMax = Math.max(M.modeleT(P, t0), M.modeleT(P, t1)), ym = Math.min(ysT[ysT.length - 1], Math.max(q9 * 1.4, mMax * 1.3));

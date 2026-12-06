@@ -552,7 +552,7 @@
     if (!R.signIci || R.sign.length < 3) return '';
     var P = R.P, CAT = M.CATEGORIES, W = 760, H = 400, L = 58, Rr = 18, T = 36, Bm = 74, pw = W - L - Rr, ph = H - T - Bm;
     var pts = R.sign.concat([{ t: R.signIci.t, y: R.signIci.y, cat: R.signIci.cat, ici: true }]);
-    var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1);
+    var ts = pts.map(function (p) { return p.t; }), t0 = Math.floor(Math.min.apply(null, ts.concat([P.baseDJU - 4])) - 1), t1 = Math.max(30, Math.ceil(Math.max.apply(null, ts.concat([P.seuilDJF + 2])) + 1));
     var ysT = pts.map(function (p) { return p.y; }).sort(function (a, b) { return a - b; }), q9 = ysT[Math.floor((ysT.length - 1) * 0.9)];
     var ym = Math.min(ysT[ysT.length - 1], Math.max(q9 * 1.4, Math.max(M.modeleT(P, t0), M.modeleT(P, t1)) * 1.3, R.signIci.y * 1.1));
     var st = pasAxe(ym), top = Math.ceil(ym * 1.05 / st) * st;
