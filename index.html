@@ -523,7 +523,6 @@ window.chargerOngletEau = function(){
         <div class="wide"><label class="f">Nom du salon</label><input id="fSalon"></div>
         <div><label class="f">Début</label><input type="date" id="fDebut"></div>
         <div><label class="f">Fin</label><input type="date" id="fFin"></div>
-        <div><label class="f">Confort</label><select id="fConfort"><option value="">—</option><option>OUI</option><option>NON</option></select></div>
         <div><label class="f">Mode <span class="muted">chauffage / rafraîchissement</span></label><select id="fMode" title="Catégorie du salon pour les indicateurs de performance : automatique d'après la météo, ou à corriger"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage (hiver)</option><option value="ETE">Rafraîchissement (été)</option><option value="MI">Freecooling ou aucune prestation (mi-saison)</option></select></div>
         <div><label class="f">Consigne de rafraîchissement (°C) <span class="muted">vide = seuil des réglages</span></label><input inputmode="decimal" id="fConsFroid" title="Seuil des DJF de ce salon : rafraîchissement au-dessus de cette température extérieure (ex. 18 °C pour un évènement sportif)"></div>
         <div><label class="f">Surface saisie (m²) <span class="muted">si aucun hall coché</span></label><input inputmode="decimal" id="fSurface"></div>
@@ -626,9 +625,10 @@ function renderDash(){
   var elec=sum(function(s){return s.ind.elec}), gaz=sum(function(s){return s.gaz}), eg=sum(function(s){return s.ind.elecGaz}), pv=sum(function(s){return s.ind.pvSite});
   var den=sum(function(s){return (s.ind.surfaceLouee&&s.ind.jours)?s.ind.surfaceLouee*s.ind.jours:0});
   var egPond=sum(function(s){return (s.ind.surfaceLouee&&s.ind.jours)?s.ind.elecGaz:0});
-  var conf=ss.filter(function(s){return s.confort}), confOk=conf.filter(function(s){return s.confort==='OUI'}).length;
+  // confort réel : part moyenne des relevés de température des halls dans la plage de confort (salons qui ont des relevés)
+  var conf=ss.filter(function(s){return s.ind.temp&&isNum(s.ind.temp.pctConfort)}), confMoy=conf.length?conf.reduce(function(t,s){return t+s.ind.temp.pctConfort},0)/conf.length:'';
   var K=[[ss.length,'Salons suivis',0],[elec,'Élec halls (MWh)'],[gaz,'Gaz (MWh)'],[eg,'Élec + gaz (MWh)'],[pv,'Prod. PV site (MWh)'],
-    [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[conf.length?confOk/conf.length:'','Salons confort OK','%']];
+    [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
   $('kpis').innerHTML=K.map(function(k){return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
   // alertes
   var al=[], now=today();
@@ -914,7 +914,6 @@ function renderSalons(){
   ss.sort(function(a,b){ return (b.debut||'').localeCompare(a.debut||''); }); // plus récent en premier
   $('salonList').innerHTML=ss.length?ss.map(function(s){
     var o=s.ind, b=[];
-    if(s.confort==='OUI')b.push('<span class="badge good">Confort OK</span>');else if(s.confort==='NON')b.push('<span class="badge bad">Confort NON</span>');
     if(o.categorie)b.push(catBadge(o.categorie));
     if(s.fige==='OUI')b.push('<span class="badge">Valeurs Excel</span>');
     if(s.fin&&s.fin>=now)b.push('<span class="badge info">À venir</span>');
@@ -932,7 +931,7 @@ function openSalon(id){
   var s=id?salonById(id):{id:'',salon:'',debut:'',fin:'',confort:'',halls:'',surface:'',gaz:'',elecParc:'',pv:'',djuForces:'',elecMontage:'',joursMontage:'',notes:'',fige:'NON',ind:null};
   editSalon=s;
   $('psTitle').textContent=id?s.salon:'Nouveau salon';
-  $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fConfort').value=s.confort; $('fMode').value=s.mode||'';
+  $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fMode').value=s.mode||'';
   $('fSurface').value=v2s(s.surface); $('fGaz').value=v2s(s.gazSite!==undefined?s.gazSite:s.gaz); $('fElecParc').value=v2s(s.elecParc); $('fPV').value=v2s(s.pv);
   $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.id&&B.params.consignesFroid?B.params.consignesFroid[s.id]:''); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
   renderDechetsForm(s);
@@ -1014,7 +1013,7 @@ function renderSalonRes(s){
 }
 function formSalon(){
   var s=editSalon, n=function(id){var v=parseNum($(id).value);return isNum(v)?v:''};
-  return {id:s.id,salon:$('fSalon').value.trim(),debut:$('fDebut').value,fin:$('fFin').value,confort:$('fConfort').value,mode:$('fMode').value,
+  return {id:s.id,salon:$('fSalon').value.trim(),debut:$('fDebut').value,fin:$('fFin').value,confort:s.confort||'',mode:$('fMode').value,
     halls:B.halls.filter(function(h){return selHalls[h.hall]}).map(function(h){return h.hall}).join(', '),
     surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),consigneFroid:n('fConsFroid'),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
     dateAvant:s.dateAvant||'',dateApres:s.dateApres||'',fige:s.fige||'NON',fElec:v0(s.fElec),fCVC:v0(s.fCVC),fFM:v0(s.fFM),fECL:v0(s.fECL),notes:$('fNotes').value,dechets:formDechets(s)};
