@@ -629,7 +629,9 @@ function renderDash(){
   var egPond=sum(function(s){return (s.ind.surfaceLouee&&s.ind.jours)?s.ind.elecGaz:0});
   // confort réel : part moyenne des relevés de température des halls dans la plage de confort (salons qui ont des relevés)
   var conf=ss.filter(function(s){return s.ind.temp&&isNum(s.ind.temp.pctConfort)}), confMoy=conf.length?conf.reduce(function(t,s){return t+s.ind.temp.pctConfort},0)/conf.length:'';
-  var K=[[ss.length,'Salons suivis',0],[elec,'Élec halls (MWh)'],[gaz,'Gaz (MWh)'],[eg,'Élec + gaz (MWh)'],[pv,'Prod. PV site (MWh)'],
+  var cvcGaz=sum(function(s){return s.ind.cvcGaz}), enedis=sum(function(s){return s.elecParc});
+  var co2=sum(function(s){try{var C=M.bilanCarbone(s,B.params);return C&&C.ok?C.total:''}catch(e){return ''}});
+  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis (MWh)'],[gaz,'Total gaz (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],[pv,'Prod. PV site (MWh)'],
     [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
   $('kpis').innerHTML=K.map(function(k){return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
   // alertes
