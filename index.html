@@ -631,9 +631,9 @@ function renderDash(){
   var conf=ss.filter(function(s){return s.ind.temp&&isNum(s.ind.temp.pctConfort)}), confMoy=conf.length?conf.reduce(function(t,s){return t+s.ind.temp.pctConfort},0)/conf.length:'';
   var cvcGaz=sum(function(s){return s.ind.cvcGaz}), enedis=sum(function(s){return s.elecParc});
   var co2=sum(function(s){try{var C=M.bilanCarbone(s,B.params);return C&&C.ok?C.total:''}catch(e){return ''}});
-  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis (MWh)'],[gaz,'Total gaz (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],[pv,'Prod. PV site (MWh)'],
+  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis (MWh)'],[gaz,'Total gaz (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
     [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
-  $('kpis').innerHTML=K.map(function(k){return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
+  $('kpis').innerHTML=K.map(function(k){if(k[2]==='inj'||k[2]==='auto')return '<div class="kpi"><div class="v" id="kpi_'+k[2]+'">…</div><div class="l">'+k[1]+'</div></div>';return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
   // alertes
   var al=[], now=today();
   ss.forEach(function(s){
@@ -828,6 +828,9 @@ function renderElecPV(){
   var M=[];for(var i=0;i<12;i++)M.push({e:0,n:0,park:0,h43:0});
   (B.site||[]).forEach(function(r){if(r.d.slice(0,4)!==an||r.e==null)return;var m=M[+r.d.slice(5,7)-1];m.e+=r.e;m.n++});
   ((EPV.an===an&&EPV.data)||[]).forEach(function(a){var m=M[+String(a.mois).slice(5,7)-1];if(!m)return;m.park=(a.park||0)/1000;m.h43=(a.h43||0)/1000});
+  // tuiles du tableau : totaux PV de l'année (onglet PV), injection et autoconsommation parking + hall 4.3
+  if(EPV.an===an&&!EPV.enc){var ti=0,ta=0,ni=0,na=0;(EPV.data||[]).forEach(function(a){if(isNum(a.inj)){ti+=a.inj;ni++}if(isNum(a.park)||isNum(a.h43)){ta+=(a.park||0)+(a.h43||0);na++}});
+    if($('kpi_inj'))$('kpi_inj').textContent=ni?fmt(ti/1000,1):'—'; if($('kpi_auto'))$('kpi_auto').textContent=na?fmt(ta/1000,1):'—'}
   var tot=M.map(function(m){return m.e+m.park+m.h43}), vmax=Math.max.apply(null,tot);
   if(!(vmax>0)){bx.innerHTML='<div class="empty">Pas encore de données.</div>';$('epvTot').textContent='';return}
   var te=0,tp=0;M.forEach(function(m){te+=m.e;tp+=m.park+m.h43});
