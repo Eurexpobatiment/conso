@@ -58,12 +58,11 @@
     var p = D.params || {}, s = D.srv || {};
     return {
       annee: n0_(p.Annee) || new Date().getFullYear(),
-      talon: n0_(p.Talon),
       baseDJU: num_(p.BaseDJU) === '' ? 18 : num_(p.BaseDJU),
       seuilDJF: num_(p.SeuilDJF) === '' ? 25 : num_(p.SeuilDJF),
       coeffPrev: n0_(p.CoeffPrev),
-      djuMini: num_(p.DJUmini) === '' ? 2 : num_(p.DJUmini),
-      // catégorie des salons (hiver / été / mi-saison) : seuils en DJU et DJF par jour
+      // catégorie des salons (hiver / été / mi-saison) : seuils en DJU et DJF par jour ;
+      // le seuil hiver sert aussi de minimum de DJU / jour pour le ratio kWh/m²/DJU
       seuilHiver: num_(p.SeuilHiver) === '' ? 3 : num_(p.SeuilHiver),
       seuilEte: num_(p.SeuilEte) === '' ? 1 : num_(p.SeuilEte),
       // cibles de performance par catégorie (pointillé du graphique « Performance énergétique »)
@@ -75,7 +74,6 @@
       prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
       // gaz des cuisines des restaurants (kWh/m²/jour) : vide = calé sur les salons sans chauffage
       talonCuisineManuel: num_(p.TalonCuisine),
-      djuNegatifs: String(p.DJUnegatifs || 'OUI').toUpperCase() === 'NON' ? 'NON' : 'OUI',
       confortMin: num_(p.ConfortMin), confortMax: num_(p.ConfortMax),
       meteoStation: String(p.MeteoStation || '69029001'),
       tempSheetId: String(p.TempSheetId || '').trim(),
@@ -570,7 +568,7 @@
   function djuJour_(m, P) {
     var tmoy = (m.tx + m.tn) / 2;
     var dju = P.baseDJU - tmoy, djf = tmoy - P.seuilDJF;
-    if (P.djuNegatifs !== 'OUI') { dju = Math.max(0, dju); djf = Math.max(0, djf); }
+    dju = Math.max(0, dju); djf = Math.max(0, djf);   // DJU et DJF jamais négatifs
     return { tmoy: tmoy, dju: dju, djf: djf };
   }
   function indicateurs_(D, s, ag, P, hallsSurf, meteo, T) {
@@ -602,7 +600,7 @@
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {
         var m = meteo[isoFromDayNum_(d)];
         if (m) {
-          var j = djuJour_(m, P), jf = j.tmoy - o.seuilDJF; if (P.djuNegatifs !== 'OUI') jf = Math.max(0, jf);
+          var j = djuJour_(m, P), jf = Math.max(0, j.tmoy - o.seuilDJF);
           djuC += j.dju; djf += jf; jm++; tSum += j.tmoy;
           djuP += Math.max(0, P.baseDJU - j.tmoy); djfP += Math.max(0, j.tmoy - o.seuilDJF);   // pour la prévision : jamais négatifs
         }
@@ -618,10 +616,6 @@
     // variables de la prévision : DJU et DJF positifs par jour (DJU forcés : pris tels quels, plafonnés à 0)
     var meteoOk = o.jours && (s.djuForces !== '' || jm === o.jours);
     o.prevX = meteoOk && o.surfaceLouee ? { dju: (s.djuForces !== '' ? Math.max(0, s.djuForces) : djuP) / o.jours, djf: djfP / o.jours } : null;
-    if (s.elecMontage !== '' && s.joursMontage !== '') {
-      o.horsTalon = s.elecMontage - o.elec - P.talon * s.joursMontage;
-      o.pctHorsTalon = s.elecMontage ? o.horsTalon / s.elecMontage : '';
-    } else { o.horsTalon = ''; o.pctHorsTalon = ''; }
     o.lignesSaisies = ag.lignesSaisies; o.lignesIncompletes = ag.lignesIncompletes; o.negatifs = ag.negatifs;
     o.temp = tempSalon_(s, T, P);
     categoriser_(s, o, P);
@@ -657,7 +651,7 @@
     else { o.gazCuisine = Math.min(gaz, tc * base / 1000); o.gazCuisineMode = 'talon'; }
     o.gazChauffage = gaz - o.gazCuisine;
     o.cvcGaz = o.cvc + o.gazChauffage;
-    var ok = o.djuJour !== '' && o.djuJour >= P.djuMini;
+    var ok = o.djuJour !== '' && o.djuJour >= P.seuilHiver;
     o.kwhM2JourCvc = base ? o.cvcGaz * 1000 / base : '';
     o.kwhM2DJU = (ok && base && o.djuJour !== 0) ? o.cvcGaz * 1000 / base / o.djuJour : 'n.s.';
     var cat = o.categorie, pf = { cat: cat, v: 'n.s.', unite: cat ? CATEGORIES[cat].unite : '', lib: cat ? CATEGORIES[cat].lib : '' };

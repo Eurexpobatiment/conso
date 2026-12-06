@@ -446,7 +446,6 @@
     if (gazCu > 0) C.conso.push(o.gazCuisineMode === 'tout'
       ? 'Sans chauffage pendant ce salon, le gaz consommé (' + fr_(gazCu) + ' MWh) correspond aux cuisines des restaurants : il n\'est pas compté dans le CVC ni dans les indicateurs de performance.'
       : 'Une part du gaz correspond aux cuisines des restaurants : ' + fr_(gazCu) + ' MWh (talon de ' + fr_(o.talonCuisine, 3) + ' kWh/m²/jour, estimé sur les salons sans chauffage), retirée du CVC et des indicateurs de performance.');
-    if (isN_(o.horsTalon)) C.conso.push('Montage / démontage : ' + fr_(o.horsTalon) + ' MWh au-dessus du talon (' + pc_(o.pctHorsTalon) + ' de l\'électricité montage compris).');
     // ---- Performance
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
     if (CAT) {
@@ -1342,13 +1341,13 @@
       var b = M.getBootstrap(FB.D);
       var head = ['Début', 'Fin', 'Jours', 'Salon', 'Surface louée (m2)', 'Elec halls (MWh)', 'CVC (MWh)', 'FM (MWh)', 'ECL (MWh)',
         'autres (MWh)', 'Elec parc (MWh)', 'Prod PV parking (MWh)', 'Prod PV hall 4.3 (MWh)', 'Prod PV site (MWh)', 'Gaz (MWh)', 'dont gaz chauffage (MWh)', 'dont gaz cuisine (MWh)', 'CVC + gaz chauffage (MWh)', 'Elec+Gaz (MWh)', 'DJU retenus', 'DJU / jour', 'DJF / jour',
-        'kWh/m2/jour (global)', 'kWh/m2/DJU (CVC+gaz)', 'Catégorie', 'Indicateur', 'Unité indicateur', 'T ext moyenne (°C)', 'Prévision (MWh)', 'Écart / prévision', 'Hors talon (MWh)', '% hors talon',
+        'kWh/m2/jour (global)', 'kWh/m2/DJU (CVC+gaz)', 'Catégorie', 'Indicateur', 'Unité indicateur', 'T ext moyenne (°C)', 'Prévision (MWh)', 'Écart / prévision',
         'T moy halls (°C)', 'T min (°C)', 'T max (°C)', '% relevés dans la plage confort', 'Nb relevés température'];
       var f = function (v) { return typeof v === 'number' ? String(Math.round(v * 1000) / 1000).replace('.', ',') : (v === undefined || v === null ? '' : String(v)); };
       var rows = b.salons.map(function (s) {
         var o = s.ind, t = o.temp || {};
         return [s.debut, s.fin, o.jours, s.salon, o.surfaceLouee, o.elec, o.cvc, o.fm, o.ecl, o.autres, s.elecParc, s.pv, o.pvHall, o.pvSite, s.gaz, o.gazChauffage, o.gazCuisine, o.cvcGaz,
-          o.elecGaz, o.djuRetenus, o.djuJour, o.djfJour, o.kwhM2Jour, o.kwhM2DJU, o.categorie ? M.CATEGORIES[o.categorie].long : '', o.perf ? o.perf.v : '', o.perf ? o.perf.unite : '', o.tmoyExt, o.prevision, o.ecart, o.horsTalon, o.pctHorsTalon,
+          o.elecGaz, o.djuRetenus, o.djuJour, o.djfJour, o.kwhM2Jour, o.kwhM2DJU, o.categorie ? M.CATEGORIES[o.categorie].long : '', o.perf ? o.perf.v : '', o.perf ? o.perf.unite : '', o.tmoyExt, o.prevision, o.ecart,
           t.moy, t.min, t.max, t.pctConfort, t.nRel].map(f);
       });
       return [head].concat(rows).map(function (r) { return r.map(function (x) { return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';'); }).join('\n');
