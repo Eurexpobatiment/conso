@@ -1009,6 +1009,14 @@ function renderSalonRes(s){
     }).join(' · ')+'. Répartition au prorata des jours (jours communs partagés à parts égales, jours seuls à l\'évènement présent) ; la surface de l\'espace partagé est comptée pour la même part ('+fmt(o.surfacePartageeRetiree,0)+' m² retirés).'+
     '<div class="muted" style="margin-top:4px">Il suffit de saisir les index du TGBT partagé sur un seul des évènements. Le TGBT de chaque hall se règle dans Réglages › Halls.</div></div>';
   }
+  if(o.froid&&Object.keys(o.froid).length){
+    var FR=Object.keys(o.froid).map(function(k){return o.froid[k]});
+    ban+='<div class="banner info"><b>Production'+(FR.length>1?'s':'')+' de froid :</b> '+FR.map(function(f){
+      var autres=f.avec.filter(function(n){return n!==s.salon});
+      return esc(f.nom)+' — '+fmt(f.mesure)+' MWh mesurés'+(f.sources.length?' sur '+esc(f.sources.join(', ')):'')+
+        (autres.length?', partagés avec '+esc(autres.join(', '))+' : part de cet évènement <b>'+fmt(f.part)+' MWh ('+Math.round(f.ratio*100)+' %)</b>':' : utilisée par cet évènement seul, <b>'+fmt(f.part)+' MWh</b>');
+    }).join(' · ')+'.<div class="muted" style="margin-top:4px">Répartition jour par jour au prorata des surfaces louées (au m² et au jour) entre les évènements présents qui ont coché cette production dans « Froid fourni par » ; un jour sans évènement coché reste à l\'évènement où les index sont relevés.</div></div>';
+  }
   if(o.gazMiSaison)ban+='<div class="banner warn">Salon de mi-saison (sans chauffage ni rafraîchissement) avec '+fmt(s.gaz)+' MWh de gaz, soit '+Math.round(s.gaz/o.cvcGaz*100)+' % du CVC + gaz : chauffage resté en marche ?</div>';
   $('psBanner').innerHTML=ban;
   var u=$('btnUnfreeze'); if(u)u.onclick=function(){
