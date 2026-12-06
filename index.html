@@ -1905,7 +1905,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     bx.onmousemove = function (e) {
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var s = ss[+r], o = s.ind;
       var det = cat === 'HIVER' ? 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.djuRetenus) + ' DJU'
-        : cat === 'ETE' ? 'Élec CVC ' + fmt(o.cvc) + ' MWh · ' + fmt(o.prevX ? o.prevX.djf * o.jours : '', 1) + ' DJF'
+        : cat === 'ETE' ? 'Élec CVC ' + fmt(o.cvc) + ' MWh · ' + fmt(o.jours, 0) + ' j · ' + fmt(o.prevX ? o.prevX.djf * o.jours : '', 1) + ' DJF'
         : 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.jours, 0) + ' j';
       showTip(e, '<b>' + esc(s.salon) + '</b>' + fmt(o.perf.v, 3) + ' ' + C.unite + (o.categorieSrc === 'manuel' ? ' <span class="muted">(catégorie choisie dans la fiche)</span>' : '') +
         '<br><span class="muted">' + det + ' · ' + fmt(o.surfaceLouee, 0) + ' m²' + (isNum(o.tmoyExt) ? ' · ' + fmt(o.tmoyExt, 1) + ' °C ext.' : '') + '</span>');

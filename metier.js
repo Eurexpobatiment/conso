@@ -563,13 +563,13 @@
     return o;
   }
   /* ---------- catégorie du salon et indicateur de performance qui lui correspond ----------
-   * HIVER : chauffage, (élec CVC + gaz) / m² / DJU ; ETE : rafraîchissement, élec CVC / m² / DJF ;
+   * HIVER : chauffage, (élec CVC + gaz) / m² / DJU ; ETE : rafraîchissement, élec CVC / m² / jour (la clim dépend surtout des apports internes du salon, pas des DJF) ;
    * MI : mi-saison, sans chauffage ni rafraîchissement (freecooling ou aucune prestation), (élec CVC + gaz) / m² / jour.
    * (l'ancienne catégorie SANS « sans prestation » est réunie à MI : un mode SANS enregistré est lu comme MI)
    * Automatique d'après la météo (DJU et DJF positifs par jour, seuils des réglages) ; « mode » de la fiche salon pour corriger. */
   var CATEGORIES = {
     HIVER: { k: 'HIVER', nom: 'Hiver', long: 'Hiver (chauffage)', mode: 'Chauffage', unite: 'kWh/m²/DJU', lib: '(Élec CVC + gaz) / m² / DJU', dec: 3, coul: '#2a78d6' },
-    ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', mode: 'Rafraîchissement', unite: 'kWh/m²/DJF', lib: 'Élec CVC / m² / DJF', dec: 3, coul: '#eb6834' },
+    ETE: { k: 'ETE', nom: 'Été', long: 'Été (rafraîchissement)', mode: 'Rafraîchissement', unite: 'kWh/m²/jour', lib: 'Élec CVC / m² / jour', dec: 3, coul: '#eb6834' },
     MI: { k: 'MI', nom: 'Mi-saison', long: 'Mi-saison (freecooling ou sans prestation)', mode: 'Freecooling ou aucune prestation', unite: 'kWh/m²/jour', lib: '(Élec CVC + gaz) / m² / jour', dec: 3, coul: '#1baf7a' }
   };
   var ORDRE_CAT = ['HIVER', 'ETE', 'MI'];
@@ -588,7 +588,7 @@
     var base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
     if (cat && base && !sansCvc) {
       if (cat === 'HIVER') { if (o.djuJour !== '' && o.djuJour >= 0.5 && o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base / o.djuJour; }
-      else if (cat === 'ETE') { if (djf !== '' && djf >= 0.3 && o.cvc > 0) pf.v = o.cvc * 1000 / base / djf; }
+      else if (cat === 'ETE') { if (o.cvc > 0) pf.v = o.cvc * 1000 / base; }
       else if (o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base;
     }
     // point de la signature énergétique : T extérieure moyenne / (élec CVC + gaz) par m² et par jour

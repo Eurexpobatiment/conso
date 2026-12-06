@@ -443,7 +443,7 @@
         : 'd\'après la météo de la période (ni besoin de chauffage ni besoin de rafraîchissement marqué)';
       var expl = {
         HIVER: 'La performance est mesurée par l\'énergie de chauffage, ventilation et climatisation (électricité CVC + gaz) rapportée à la surface louée et aux degrés-jours de chauffage (DJU).',
-        ETE: 'La performance est mesurée par l\'électricité de chauffage, ventilation et climatisation (CVC) rapportée à la surface louée et aux degrés-jours de rafraîchissement (DJF).',
+        ETE: 'Les halls sont climatisés (groupes froid) : la performance est mesurée par l\'électricité de chauffage, ventilation et climatisation (CVC) par m² et par jour, le besoin de froid dépendant surtout de la fréquentation et des apports internes autant que de la météo.',
         MI: 'Salon de mi-saison, sans chauffage ni rafraîchissement : les halls sont ventilés, le cas échéant rafraîchis par l\'air extérieur (freecooling). La performance est mesurée par l\'électricité CVC + gaz (ventilation, fonctionnement de base) par m² et par jour.'
       }[R.cat];
       C.perf.push('Catégorie du salon : <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b>, ' + pourquoi + '. ' + expl);
