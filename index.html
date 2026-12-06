@@ -915,7 +915,7 @@ function renderSalons(){
   ss.sort(function(a,b){ return (b.debut||'').localeCompare(a.debut||''); }); // plus récent en premier
   $('salonList').innerHTML=ss.length?ss.map(function(s){
     var o=s.ind, b=[];
-    if(o.categorie)b.push(catBadge(o.categorie));
+    if(o.categorie)b.push(catBadge(o.categorie,1));
     if(s.fige==='OUI')b.push('<span class="badge">Valeurs Excel</span>');
     if(s.fin&&s.fin>=now)b.push('<span class="badge info">À venir</span>');
     b.push(ecartBadge(o.ecart));
@@ -943,7 +943,7 @@ function openSalon(id){
   $('pSalon').classList.add('on'); $('pSalon').scrollTop=0;
 }
 function catInfo(k){return (window.M&&M.CATEGORIES&&M.CATEGORIES[k])||null}
-function catBadge(k){var c=catInfo(k);return c?'<span class="badge" style="background:'+c.coul+'22;color:'+c.coul+';border-color:'+c.coul+'55" title="'+esc(c.long)+'">'+esc(c.nom)+'</span>':''}
+function catBadge(k,mode){var c=catInfo(k);return c?'<span class="badge" style="background:'+c.coul+'22;color:'+c.coul+';border-color:'+c.coul+'55" title="'+esc(c.long)+'">'+esc(mode&&c.mode?c.mode:c.nom)+'</span>':''}
 function catTxt(s){var o=s.ind,c=catInfo(o.categorie);if(!c)return '—';return esc(c.mode||c.long)+' <span class="muted" style="font-weight:400">'+(o.categorieSrc==='manuel'?'(choisi dans la fiche'+(o.saison&&o.saison!==o.categorie?' ; d\'après la météo : '+esc((catInfo(o.saison).mode||catInfo(o.saison).nom).toLowerCase()):'')+')':'(d\'après la météo)')+'</span>'}
 function perfTxt(o){var p=o&&o.perf;if(!p||!p.cat)return '—';return isNum(p.v)?fmt(p.v,3)+' <span class="muted" style="font-weight:400">'+p.unite+'</span>':'n.s.'}
 function v2s(v){return v===''||v==null?'':String(v).replace('.',',')}
