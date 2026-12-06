@@ -761,7 +761,13 @@
     }
     if (on('conso')) h += consoHtml_(R);
     if (on('jours')) h += joursHtml_(R, on('conso'));
-    if (on('perf')) h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R)) + img_(chartSign_(R));
+    if (on('perf')) h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R));
+    if (on('signature')) {
+      var sg = chartSign_(R);
+      h += '<h2>Signature énergétique</h2><p>Chaque point est un salon : consommation d\'électricité pour le CVC + gaz de chauffage (kWh/m²/jour) selon la température extérieure moyenne pendant le salon. ' +
+        'La courbe en V montre la consommation attendue : elle monte par temps froid (chauffage) et par temps chaud (rafraîchissement). Un salon au-dessus de la courbe a consommé plus que prévu pour la météo de sa période.</p>' +
+        (sg ? img_(sg) : '<p class="muted">Pas assez de salons mesurés pour tracer la signature énergétique.</p>');
+    }
     if (on('editions') && R.editions && R.editions.length) h += rsHtml_(s, R.editions);
     if (on('carbone')) h += carboneHtml_(R);
     if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
