@@ -406,11 +406,13 @@
     if (parc + gazSite > 0) C.conso.push('Énergie consommée par le parc pendant le salon : <b>' + fr_(parc + gazSite) + ' MWh</b> (électricité ' + fr_(parc) + ' MWh + gaz ' + fr_(gazSite) + ' MWh), soit ' + fr_((parc + gazSite) / o.jours) + ' MWh/jour' +
       (sim.length ? ', tous évènements du site confondus' : '') + '.');
     if (sim.length) {
-      var noms = sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + x.jours + ' jour' + (x.jours > 1 ? 's' : '') + ' en commun, ' + fr_(x.surface, 0) + ' m²)'; }).join(', ');
-      if (partage) C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '. Le gaz, compté par le seul compteur du site, est réparti jour par jour au prorata des surfaces louées : ' +
+      var noms = sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + x.jours + ' jour' + (x.jours > 1 ? 's' : '') + ' en commun, ' + fr_(x.surface, 0) + ' m²' + (x.sansGaz ? ', halls 4.2 / 4.3 sans gaz' : '') + ')'; }).join(', ');
+      if (s.sansGaz) C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '.');
+      else if (partage) C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '. Le gaz, compté par le seul compteur du site, est réparti jour par jour au prorata des surfaces louées : ' +
         'part de ce salon <b>' + fr_(gaz) + ' MWh</b>, soit ' + pc_(s.gazPart) + ' des ' + fr_(gazSite) + ' MWh du site. Les indicateurs (CVC + gaz, indicateur de performance, écart à la prévision) sont calculés sur cette part.');
       else C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '. Le gaz n\'a pas pu être réparti (valeur saisie à la main ou surface manquante) : il est compté en entier pour ce salon.');
     }
+    if (s.sansGaz) C.conso.push('Les halls 4.2 et 4.3 sont chauffés uniquement à l\'électricité : aucune consommation de gaz n\'est affectée à ce salon. Les indicateurs (CVC + gaz) ne comptent que l\'électricité CVC.');
     var usages = o.cvc + o.fm + o.ecl;
     if (o.elec > 0 || usages > 0) {
       if (o.elec > 0) C.conso.push('Électricité des halls loués (lignes « total » des TGBT) : <b>' + fr_(o.elec) + ' MWh</b>' + (parc > 0 ? ', soit ' + pc_(o.elec / parc) + ' de l\'électricité du parc' : '') + '.');
@@ -775,7 +777,7 @@
       h += '<table><tr><th class="l">Évènements en même temps</th><th class="l">Dates</th><th>Jours en commun</th><th>Surface louée (m²)</th></tr>' +
         lg.map(function (x) {
           return '<tr' + (x.ici ? ' class="tot"' : '') + '><td class="l">' + h_(x.salon) + (x.ici ? ' (ce rapport)' : '') + '</td><td class="l">' + dcourt_(x.debut) + ' → ' + dcourt_(x.fin) +
-            '</td><td>' + (x.ici ? '—' : x.jours) + '</td><td>' + fr_(x.surface, 0) + '</td></tr>';
+            '</td><td>' + (x.ici ? '—' : x.jours) + '</td><td>' + fr_(x.surface, 0) + (x.sansGaz ? ' (sans gaz)' : '') + '</td></tr>';
         }).join('') + '</table>' +
         '<div class="muted">Gaz du site réparti chaque jour entre les évènements présents, au prorata des surfaces louées : ' + fr_(s.gaz) + ' MWh pour ce salon sur ' + fr_(s.gazSite) + ' MWh (' + pc_(s.gazPart) + ').</div>';
     }

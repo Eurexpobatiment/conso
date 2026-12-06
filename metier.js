@@ -264,27 +264,34 @@
     var t = hs.reduce(function (a, h) { return a + (hallsSurf[h] || 0); }, 0);
     return t > 0 ? t : n0_(s.surface);
   }
+  /** Halls 4.2 et 4.3 : chauffés à l'électricité uniquement. Un évènement qui n'occupe que ces halls ne consomme pas de gaz. */
+  function sansGaz_(s) {
+    var hs = s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [];
+    return hs.length > 0 && hs.every(function (h) { return /(^|\D)4\.[23](\D|$)/.test(h); });
+  }
   function partagerGaz(salons, halls, D) {
     var srv = D.srv || {}, gJour = {}, hallsSurf = {};
     (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
-      .map(function (s) { return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf) }; });
+      .map(function (s) { return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s) }; });
     L.forEach(function (x) {
       var s = x.s;
-      s.gazSite = s.gaz; s.gazPart = ''; s.simultanes = []; s.gazJours = {};
+      s.gazSite = s.gaz; s.gazPart = ''; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
-      if (!autres.length) return;
       s.simultanes = autres.map(function (y) {
-        return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
+        return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, sansGaz: y.sansGaz, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
       }).sort(function (p, q) { return p.debut < q.debut ? -1 : p.debut > q.debut ? 1 : 0; });
+      // halls 4.2 / 4.3 seuls : chauffage électrique, aucun gaz pour cet évènement (le gaz du site reste dans s.gazSite)
+      if (x.sansGaz) { s.gaz = 0; return; }
+      if (!autres.length) return;
       if (!s.gazDuSite || !(x.surf > 0)) return;
       var part = 0;
       for (var d = x.a; d <= x.b; d++) {
         var g = gJour[isoFromDayNum_(d)];
         if (g === undefined) continue;
         var tot = x.surf;
-        autres.forEach(function (y) { if (y.a <= d && y.b >= d) tot += y.surf; });
+        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) tot += y.surf; });
         part += g * x.surf / tot;
         s.gazJours[isoFromDayNum_(d)] = g * x.surf / tot;
       }
