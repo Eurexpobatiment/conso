@@ -1465,7 +1465,8 @@ $('ebBtn').onclick=ebAnalyser;
 /* ============ Réglages ============ */
 var PFIELDS=[['Annee','Année de suivi','annee'],['Talon','Talon électrique (MWh / jour)','talon'],['BaseDJU','Base DJU chauffage (°C)','baseDJU'],['SeuilDJF','Seuil DJF rafraîchissement (°C)','seuilDJF'],
   ['DJUmini','DJU / jour minimum pour le ratio kWh/m²/DJU','djuMini'],
-  ['SeuilHiver','Salon d\'hiver à partir de (DJU / jour)','seuilHiver'],['SeuilEte','Salon d\'été à partir de (DJF / jour)','seuilEte']];
+  ['SeuilHiver','Salon d\'hiver à partir de (DJU / jour)','seuilHiver'],['SeuilEte','Salon d\'été à partir de (DJF / jour)','seuilEte'],
+  ['CibleHiver','Cible hiver — chauffage (kWh/m²/DJU)','cibleHiver'],['CibleEte','Cible été — rafraîchissement (kWh/m²/jour, élec CVC)','cibleEte'],['CibleMi','Cible mi-saison — freecooling (kWh/m²/jour)','cibleMi']];
 var PREVFIELDS=[['PrevSocle','Socle (kWh/m²/jour)','prevSocle'],['CoeffPrev','Chauffage (kWh/m²/DJU)','coeffPrev'],['PrevClim','Rafraîchissement (kWh/m²/DJF)','prevClim']];
 function renderPrevReglages(p){
   var A=p.modeleAuto||{},f3=function(v){return isNum(v)?fmt(v,3):'—'};
@@ -1919,7 +1920,8 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     if (!ss.length) { bx.innerHTML = '<div class="empty">Aucun salon « ' + esc(C.nom.toLowerCase()) + ' » avec un indicateur calculable cette année.</div>'; if (moyEl) moyEl.innerHTML = ''; return; }
     var W = bx.clientWidth || 600, H = 300, L = 52, T = 18, Bm = 78, R = 16, pw = W - L - R, ph = H - T - Bm, n = ss.length, st = pw / n, bw = Math.max(3, Math.min(32, st * 0.65));
     var vals = ss.map(function (s) { return s.ind.perf.v; }), moy = vals.reduce(function (a, b) { return a + b; }, 0) / n;
-    var tk = ticks(0, Math.max.apply(null, vals), 5), y1 = tk[tk.length - 1];
+    var Pc = B.params || {}, cible = cat === 'HIVER' ? Pc.cibleHiver : cat === 'ETE' ? Pc.cibleEte : Pc.cibleMi; if (!(isNum(cible) && cible > 0)) cible = null;
+    var tk = ticks(0, Math.max.apply(null, vals.concat(cible ? [cible] : [])), 5), y1 = tk[tk.length - 1];
     var X = function (i) { return L + (i + 0.5) * st; }, Y = function (x) { return T + (y1 - x) / y1 * ph; }, g = '', c = C.coul;
     tk.forEach(function (t) { g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + t.toLocaleString('fr-FR', { maximumFractionDigits: 3 }) + '</text>'; });
     var mc = 14;
@@ -1930,9 +1932,9 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
       g += '<text transform="translate(' + x + ',' + (Y(0) + 10) + ') rotate(-45)" text-anchor="end" style="font-size:11px">' + esc(s.salon.length > mc ? s.salon.slice(0, mc - 1) + '…' : s.salon) + '</text>';
       g += '<rect x="' + (L + i * st) + '" y="0" width="' + st + '" height="' + H + '" fill="transparent" data-i="' + i + '" style="cursor:pointer"/>';
     });
-    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(moy) + '" y2="' + Y(moy) + '" style="stroke:var(--text);stroke-dasharray:5 4;opacity:.6;pointer-events:none"/>';
+    if (cible) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(cible) + '" y2="' + Y(cible) + '" style="stroke:var(--text);stroke-dasharray:5 4;opacity:.6;pointer-events:none"/>';
     bx.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
-    if (moyEl) moyEl.innerHTML = '<i style="background:var(--text);opacity:.6"></i>Moyenne ' + esc(C.nom.toLowerCase()) + ' : ' + fmt(moy, 3) + ' ' + C.unite;
+    if (moyEl) moyEl.innerHTML = (cible ? '<i style="background:transparent;border-top:2px dashed var(--text);height:0;border-radius:0;opacity:.6"></i>Cible ' + esc(C.nom.toLowerCase()) + ' : ' + fmt(cible, 3) + ' ' + C.unite + ' &nbsp;·&nbsp; ' : '') + 'Moyenne : ' + fmt(moy, 3) + ' ' + C.unite + (cible ? ' · ' + ss.filter(function (s) { return s.ind.perf.v <= cible; }).length + '/' + n + ' salons sous la cible' : '');
     bx.onmousemove = function (e) {
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var s = ss[+r], o = s.ind;
       var det = cat === 'HIVER' ? 'Élec CVC + gaz ' + fmt(o.cvcGaz) + ' MWh · ' + fmt(o.djuRetenus) + ' DJU'

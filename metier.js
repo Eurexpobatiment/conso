@@ -66,6 +66,10 @@
       // catégorie des salons (hiver / été / mi-saison) : seuils en DJU et DJF par jour
       seuilHiver: num_(p.SeuilHiver) === '' ? 3 : num_(p.SeuilHiver),
       seuilEte: num_(p.SeuilEte) === '' ? 1 : num_(p.SeuilEte),
+      // cibles de performance par catégorie (pointillé du graphique « Performance énergétique »)
+      cibleHiver: num_(p.CibleHiver) === '' ? 0.09 : num_(p.CibleHiver),
+      cibleEte: num_(p.CibleEte) === '' ? 0.15 : num_(p.CibleEte),
+      cibleMi: num_(p.CibleMi) === '' ? 0.113 : num_(p.CibleMi),
       // prévision : socle (kWh/m²/jour) + chauffage (kWh/m²/DJU) + rafraîchissement (kWh/m²/DJF), calés sur les salons mesurés (AUTO) ou saisis (MANUEL)
       prevMode: String(p.PrevMode || 'AUTO').toUpperCase() === 'MANUEL' ? 'MANUEL' : 'AUTO',
       prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
