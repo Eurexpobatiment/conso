@@ -440,9 +440,12 @@
     } else C.conso.push('Aucun index TGBT saisi : la consommation électrique des halls n\'est pas connue.');
     if (o.pvSite > 0) C.conso.push('Production photovoltaïque autoconsommée : <b>' + fr_(o.pvSite) + ' MWh</b> (parkings ' + fr_(o.pvParking) + ' MWh + hall 4.3 ' + fr_(o.pvHall) + ' MWh)' +
       (parc > 0 ? ', soit ' + pc_(o.pvSite / (parc + o.pvSite)) + ' de l\'électricité consommée par le parc (réseau Enedis + PV)' : '') + '.');
-    if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (CVC électrique + gaz) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gaz > 0 ? ', dont ' + pc_(gaz / o.cvcGaz) + ' de gaz' : '') +
+    var gazCh = n0_(o.gazChauffage), gazCu = n0_(o.gazCuisine);
+    if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (CVC électrique + gaz de chauffage) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gazCh > 0 ? ', dont ' + pc_(gazCh / o.cvcGaz) + ' de gaz' : '') +
       (isN_(o.kwhM2JourCvc) ? ', soit ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour sur ' + fr_(o.surfaceLouee, 0) + ' m²' : '') + '.');
-    if (gaz > 0 && isN_(o.djuJour) && o.djuJour <= 0) C.conso.push('Du gaz a été consommé alors que la météo ne demandait pas de chauffage : à vérifier (consignes, eau chaude, autres usages du site).');
+    if (gazCu > 0) C.conso.push(o.gazCuisineMode === 'tout'
+      ? 'Sans chauffage pendant ce salon, le gaz consommé (' + fr_(gazCu) + ' MWh) correspond aux cuisines des restaurants : il n\'est pas compté dans le CVC ni dans les indicateurs de performance.'
+      : 'Une part du gaz correspond aux cuisines des restaurants : ' + fr_(gazCu) + ' MWh (talon de ' + fr_(o.talonCuisine, 3) + ' kWh/m²/jour, estimé sur les salons sans chauffage), retirée du CVC et des indicateurs de performance.');
     if (isN_(o.horsTalon)) C.conso.push('Montage / démontage : ' + fr_(o.horsTalon) + ' MWh au-dessus du talon (' + pc_(o.pctHorsTalon) + ' de l\'électricité montage compris).');
     // ---- Performance
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
@@ -733,7 +736,7 @@
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
       [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' des ' + fr_(s.gazSite) + ' MWh du site)' : 'Gaz (GRDF)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont CVC ' + u_(o.cvc, 1, 'MWh')],
-      [u_(o.cvcGaz, 1, 'MWh'), 'CVC + gaz'],
+      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazCuisine) > 0 ? 'CVC + gaz de chauffage (hors ' + fr_(o.gazCuisine) + ' MWh de gaz cuisine)' : 'CVC + gaz'],
       (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', c.lib + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1)] : ['n.s.', 'Indicateur de performance']; })(),
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
@@ -1330,13 +1333,13 @@
     return FB.prets().then(function () {
       var b = M.getBootstrap(FB.D);
       var head = ['Début', 'Fin', 'Jours', 'Salon', 'Surface louée (m2)', 'Elec halls (MWh)', 'CVC (MWh)', 'FM (MWh)', 'ECL (MWh)',
-        'autres (MWh)', 'Elec parc (MWh)', 'Prod PV parking (MWh)', 'Prod PV hall 4.3 (MWh)', 'Prod PV site (MWh)', 'Gaz (MWh)', 'Elec+Gaz (MWh)', 'DJU retenus', 'DJU / jour', 'DJF / jour',
+        'autres (MWh)', 'Elec parc (MWh)', 'Prod PV parking (MWh)', 'Prod PV hall 4.3 (MWh)', 'Prod PV site (MWh)', 'Gaz (MWh)', 'dont gaz chauffage (MWh)', 'dont gaz cuisine (MWh)', 'CVC + gaz chauffage (MWh)', 'Elec+Gaz (MWh)', 'DJU retenus', 'DJU / jour', 'DJF / jour',
         'kWh/m2/jour (global)', 'kWh/m2/DJU (CVC+gaz)', 'Catégorie', 'Indicateur', 'Unité indicateur', 'T ext moyenne (°C)', 'Prévision (MWh)', 'Écart / prévision', 'Hors talon (MWh)', '% hors talon',
         'T moy halls (°C)', 'T min (°C)', 'T max (°C)', '% relevés dans la plage confort', 'Nb relevés température'];
       var f = function (v) { return typeof v === 'number' ? String(Math.round(v * 1000) / 1000).replace('.', ',') : (v === undefined || v === null ? '' : String(v)); };
       var rows = b.salons.map(function (s) {
         var o = s.ind, t = o.temp || {};
-        return [s.debut, s.fin, o.jours, s.salon, o.surfaceLouee, o.elec, o.cvc, o.fm, o.ecl, o.autres, s.elecParc, s.pv, o.pvHall, o.pvSite, s.gaz,
+        return [s.debut, s.fin, o.jours, s.salon, o.surfaceLouee, o.elec, o.cvc, o.fm, o.ecl, o.autres, s.elecParc, s.pv, o.pvHall, o.pvSite, s.gaz, o.gazChauffage, o.gazCuisine, o.cvcGaz,
           o.elecGaz, o.djuRetenus, o.djuJour, o.djfJour, o.kwhM2Jour, o.kwhM2DJU, o.categorie ? M.CATEGORIES[o.categorie].long : '', o.perf ? o.perf.v : '', o.perf ? o.perf.unite : '', o.tmoyExt, o.prevision, o.ecart, o.horsTalon, o.pctHorsTalon,
           t.moy, t.min, t.max, t.pctConfort, t.nRel].map(f);
       });

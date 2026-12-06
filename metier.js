@@ -73,6 +73,8 @@
       // prévision : socle (kWh/m²/jour) + chauffage (kWh/m²/DJU) + rafraîchissement (kWh/m²/DJF), calés sur les salons mesurés (AUTO) ou saisis (MANUEL)
       prevMode: String(p.PrevMode || 'AUTO').toUpperCase() === 'MANUEL' ? 'MANUEL' : 'AUTO',
       prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
+      // gaz des cuisines des restaurants (kWh/m²/jour) : vide = calé sur les salons sans chauffage
+      talonCuisineManuel: num_(p.TalonCuisine),
       djuNegatifs: String(p.DJUnegatifs || 'OUI').toUpperCase() === 'NON' ? 'NON' : 'OUI',
       confortMin: num_(p.ConfortMin), confortMax: num_(p.ConfortMax),
       meteoStation: String(p.MeteoStation || '69029001'),
@@ -613,14 +615,9 @@
     o.djuJour = o.jours ? o.djuRetenus / o.jours : '';
     o.djfJour = o.jours ? djf / o.jours : '';
     o.kwhM2Jour = (o.surfaceLouee && o.jours) ? o.elecGaz * 1000 / o.surfaceLouee / o.jours : '';
-    var ok = o.djuJour !== '' && o.djuJour >= P.djuMini;
-    o.cvcGaz = o.cvc + n0_(s.gaz);
-    o.kwhM2JourCvc = (o.surfaceLouee && o.jours) ? o.cvcGaz * 1000 / o.surfaceLouee / o.jours : '';
-    o.kwhM2DJU = (ok && o.surfaceLouee && o.jours && o.djuJour !== 0) ? o.cvcGaz * 1000 / o.surfaceLouee / o.jours / o.djuJour : 'n.s.';
     // variables de la prévision : DJU et DJF positifs par jour (DJU forcés : pris tels quels, plafonnés à 0)
     var meteoOk = o.jours && (s.djuForces !== '' || jm === o.jours);
     o.prevX = meteoOk && o.surfaceLouee ? { dju: (s.djuForces !== '' ? Math.max(0, s.djuForces) : djuP) / o.jours, djf: djfP / o.jours } : null;
-    appliquerPrev_(o, P.modele || modeleManuel_(P));
     if (s.elecMontage !== '' && s.joursMontage !== '') {
       o.horsTalon = s.elecMontage - o.elec - P.talon * s.joursMontage;
       o.pctHorsTalon = s.elecMontage ? o.horsTalon / s.elecMontage : '';
@@ -628,7 +625,55 @@
     o.lignesSaisies = ag.lignesSaisies; o.lignesIncompletes = ag.lignesIncompletes; o.negatifs = ag.negatifs;
     o.temp = tempSalon_(s, T, P);
     categoriser_(s, o, P);
+    finirCvcGaz_(s, o, P);
+    appliquerPrev_(o, P.modele || modeleManuel_(P));
     return o;
+  }
+  /* ---------- gaz des cuisines des restaurants ----------
+   * Le compteur gaz du site compte aussi les cuisines des restaurants. Ce gaz n'est pas du CVC :
+   * - salons sans chauffage (mi-saison : freecooling ou aucune prestation ; été : rafraîchissement) : tout le gaz est compté en cuisine ;
+   * - salons chauffés (ou catégorie inconnue) : un talon cuisine (kWh/m²/jour, calé sur les salons sans chauffage ou saisi dans Réglages) est retiré du gaz.
+   * Le gaz reste entier dans l'énergie du site, élec + gaz et le bilan carbone ; seuls élec CVC + gaz et les ratios de performance l'excluent. */
+  function talonCuisine_(P) { return P.talonCuisineManuel !== '' ? P.talonCuisineManuel : (P.talonCuisineAuto && P.talonCuisineAuto.ok ? P.talonCuisineAuto.v : 0); }
+  function sansChauffage_(o) { return o.categorie === 'MI' || o.categorie === 'ETE'; }
+  /** Salons terminés sans chauffage, gaz connu par le compteur du site : médiane du gaz par m² et par jour */
+  function calerTalonCuisine_(tous) {
+    var auj = aujourdhui(), v = [];
+    tous.forEach(function (s) {
+      var o = s.ind;
+      if (!o || !sansChauffage_(o) || s.sansGaz || !s.gazDuSite || !s.fin || s.fin >= auj || !(o.surfaceLouee > 0) || !(o.jours > 0)) return;
+      v.push({ salon: s.salon, y: n0_(s.gaz) * 1000 / o.surfaceLouee / o.jours });
+    });
+    var r = { n: v.length, ok: v.length >= 3, salons: v.map(function (x) { return x.salon; }) };
+    if (!r.ok) return r;
+    var t = v.map(function (x) { return x.y; }).sort(function (a, b) { return a - b; }), n = t.length;
+    r.v = n % 2 ? t[(n - 1) / 2] : (t[n / 2 - 1] + t[n / 2]) / 2;
+    return r;
+  }
+  function finirCvcGaz_(s, o, P) {
+    var gaz = n0_(s.gaz), base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0, tc = talonCuisine_(P);
+    o.talonCuisine = tc;
+    if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
+    else { o.gazCuisine = Math.min(gaz, tc * base / 1000); o.gazCuisineMode = 'talon'; }
+    o.gazChauffage = gaz - o.gazCuisine;
+    o.cvcGaz = o.cvc + o.gazChauffage;
+    var ok = o.djuJour !== '' && o.djuJour >= P.djuMini;
+    o.kwhM2JourCvc = base ? o.cvcGaz * 1000 / base : '';
+    o.kwhM2DJU = (ok && base && o.djuJour !== 0) ? o.cvcGaz * 1000 / base / o.djuJour : 'n.s.';
+    var cat = o.categorie, pf = { cat: cat, v: 'n.s.', unite: cat ? CATEGORIES[cat].unite : '', lib: cat ? CATEGORIES[cat].lib : '' };
+    // salons repris d'Excel sans CVC : pas d'indicateur
+    var sansCvc = s.fige === 'OUI' && s.fCVC === '';
+    if (cat && base && !sansCvc) {
+      if (cat === 'HIVER') { if (o.djuJour !== '' && o.djuJour >= 0.5 && o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base / o.djuJour; }
+      else if (cat === 'ETE') { if (o.cvc > 0) pf.v = o.cvc * 1000 / base; }
+      else if (o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base;
+    }
+    // point de la signature énergétique : T extérieure moyenne / (élec CVC + gaz de chauffage) par m² et par jour
+    o.signature = base && o.tmoyExt !== '' && o.cvcGaz > 0 && !sansCvc ? { t: o.tmoyExt, y: o.cvcGaz * 1000 / base } : null;
+    // gaz en mi-saison nettement au-dessus du talon cuisine : chauffage resté en marche ?
+    o.gazMiSaison = cat === 'MI' && gaz > 0 && base > 0 && tc > 0 && gaz * 1000 / base > 2 * tc;
+    o.perf = pf;
+    if (o.prevision !== undefined && o.prevision !== 'n.s.') o.ecart = o.prevision > 0 ? o.cvcGaz / o.prevision - 1 : '';
   }
   /* ---------- catégorie du salon et indicateur de performance qui lui correspond ----------
    * HIVER : chauffage, (élec CVC + gaz) / m² / DJU ; ETE : rafraîchissement, élec CVC / m² / jour (la clim dépend surtout des apports internes du salon, pas des DJF) ;
@@ -650,20 +695,6 @@
     if (s.mode && CATEGORIES[s.mode]) { cat = s.mode; src = 'manuel'; }
     else if (o.saison) { cat = o.saison; src = 'auto'; }
     o.categorie = cat; o.categorieSrc = src;
-    var pf = { cat: cat, v: 'n.s.', unite: cat ? CATEGORIES[cat].unite : '', lib: cat ? CATEGORIES[cat].lib : '' };
-    // salons repris d'Excel sans CVC : pas d'indicateur
-    var sansCvc = s.fige === 'OUI' && s.fCVC === '';
-    var base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
-    if (cat && base && !sansCvc) {
-      if (cat === 'HIVER') { if (o.djuJour !== '' && o.djuJour >= 0.5 && o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base / o.djuJour; }
-      else if (cat === 'ETE') { if (o.cvc > 0) pf.v = o.cvc * 1000 / base; }
-      else if (o.cvcGaz > 0) pf.v = o.cvcGaz * 1000 / base;
-    }
-    // point de la signature énergétique : T extérieure moyenne / (élec CVC + gaz) par m² et par jour
-    o.signature = base && o.tmoyExt !== '' && o.cvcGaz > 0 && !sansCvc ? { t: o.tmoyExt, y: o.cvcGaz * 1000 / base } : null;
-    // gaz en mi-saison : chauffage resté en marche ?
-    o.gazMiSaison = cat === 'MI' && n0_(s.gaz) > 0 && o.cvcGaz > 0 && n0_(s.gaz) / o.cvcGaz >= 0.2;
-    o.perf = pf;
   }
   /** Prévision du modèle (kWh/m²/jour) pour une température extérieure moyenne donnée : courbe en V de la signature énergétique */
   function modeleT(P, t) {
@@ -791,6 +822,10 @@
     var X = { P: P, halls: halls, lignes: lignes, salons: salons, releves: readReleves(D), meteo: readMeteo(D), T: readTemp(D, halls) };
     // tous les salons calculés, puis prévision calée sur eux
     var tous = salonsCalcules_(D, P, halls, lignes, salons, X.releves, X.meteo, X.T);
+    // talon gaz des cuisines calé sur les salons sans chauffage, puis CVC + gaz recalculé
+    P.talonCuisineAuto = calerTalonCuisine_(tous);
+    P.talonCuisine = talonCuisine_(P);
+    tous.forEach(function (s) { finirCvcGaz_(s, s.ind, P); });
     P.modeleAuto = calerModele_(tous, P);
     P.modele = (P.prevMode === 'AUTO' && P.modeleAuto.ok) ? P.modeleAuto : modeleManuel_(P);
     tous.forEach(function (s) { appliquerPrev_(s.ind, P.modele); });
