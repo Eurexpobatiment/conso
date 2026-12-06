@@ -501,8 +501,10 @@
       mes.forEach(function (m) { if (!(m.x.s.id in part)) { part[m.x.s.id] = 0; base[m.x.s.id] = m; } });
       Object.keys(part).forEach(function (id) {
         var m = base[id], k = m.c.total ? part[id] / m.c.total : 0;
+        var propre = mes.filter(function (z) { return z.x.s.id === id; }).reduce(function (t, z) { return t + z.c.total; }, 0);
         (res[id] = res[id] || {})[PF.id] = {
           nom: PF.nom, part: part[id], mesure: mesure, ratio: mesure ? part[id] / mesure : 0, avec: noms,
+          propre: propre, ecart: part[id] - propre,   // < 0 : froid cédé aux autres évènements ; > 0 : froid reçu
           sources: mes.map(function (z) { return z.x.s.salon; }),
           c: { parCpt: m.c.parCpt.map(function (v) { return v * k; }), total: part[id], totalHall: m.c.totalHall * k, complet: true, vide: false }
         };
@@ -533,7 +535,7 @@
         var nomSrc = P.src.id ? P.src.salon : '';
         if (t.partage.sources.indexOf(nomSrc) < 0) t.partage.sources.push(nomSrc);
       }
-      if (F) t.froid = { nom: F.nom, part: F.part, mesure: F.mesure, ratio: F.ratio, avec: F.avec, sources: F.sources };
+      if (F) t.froid = { nom: F.nom, part: F.part, mesure: F.mesure, ratio: F.ratio, avec: F.avec, sources: F.sources, propre: F.propre, ecart: F.ecart };
       t.elec += c.totalHall;
       if (L.usage === 'CVC') t.cvc += c.total;
       else if (L.usage === 'FM') t.fm += c.total;

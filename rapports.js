@@ -421,6 +421,14 @@
           ' est répartie entre les évènements au prorata de leurs jours de présence (jours communs partagés à parts égales)' +
           (E.jours ? ' : ' + E.jours.evt + ' jour' + (E.jours.evt > 1 ? 's' : '') + ' pour ce salon, dont ' + E.jours.communs + ' en commun, sur ' + E.jours.periode + ' jours au total' : '') + '. Part de ce salon <b>' + pc_(E.ratio) + '</b>, soit ' + fr_(t.elec) + ' MWh sur ' + fr_(t.partage.mesure) + ' MWh ; la surface de cet espace est comptée pour la même part.');
       });
+      Object.keys(o.froid || {}).forEach(function (k) {
+        var f = o.froid[k], autres = f.avec.filter(function (n) { return n !== s.salon; });
+        if (!autres.length && Math.abs(f.ecart) < 0.005) return;
+        C.conso.push('Production de froid partagée (groupes froid du ' + h_(f.nom) + ') : ' + fr_(f.mesure) + ' MWh mesurés' + (f.sources.length ? ' sur ' + f.sources.map(h_).join(', ') : '') +
+          ', répartis jour par jour au prorata des surfaces louées entre les évènements climatisés présents' + (autres.length ? ' (' + autres.map(function (n) { return '<b>' + h_(n) + '</b>'; }).join(', ') + ')' : '') +
+          '. Part de ce salon <b>' + fr_(f.part) + ' MWh</b> (' + pc_(f.ratio) + ')' +
+          (f.ecart < -0.005 ? ', soit ' + fr_(-f.ecart) + ' MWh déduits de la consommation CVC relevée sur ses TGBT' : f.ecart > 0.005 ? ', soit ' + fr_(f.ecart) + ' MWh ajoutés à sa consommation CVC' : '') + '.');
+      });
       if (usages > o.elec * 1.02) {
         C.conso.push('Répartition par usage (sur ' + fr_(usages) + ' MWh relevés par usage) : CVC ' + pc_(o.cvc / usages) + ', force motrice ' + pc_(o.fm / usages) + ', éclairage ' + pc_(o.ecl / usages) +
           '. <b>Attention</b> : la somme des usages dépasse le total des halls (' + fr_(o.elec) + ' MWh), les index TGBT sont incomplets ou incohérents.');
@@ -777,7 +785,7 @@
       var sum = function (k) { return pt.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
       h += '<table><tr><th class="l">TGBT</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr>' +
         pt.map(function (x) {
-          return '<tr><td class="l">' + h_(x.tgbt) + (x.partage ? ' <span class="muted">(part du salon : ' + pc_(x.partage.ratio) + ')</span>' : '') + '</td><td><b>' + fr_(x.elec, 2) + '</b></td><td>' + fr_(x.cvc, 2) + '</td><td>' + fr_(x.fm, 2) +
+          return '<tr><td class="l">' + h_(x.tgbt) + (x.partage ? ' <span class="muted">(part du salon : ' + pc_(x.partage.ratio) + ')</span>' : '') + (x.froid && Math.abs(x.froid.ecart) > 0.005 ? ' <span class="muted">(froid partagé : ' + (x.froid.ecart < 0 ? '−' + fr_(-x.froid.ecart, 1) + ' MWh cédés' : '+' + fr_(x.froid.ecart, 1) + ' MWh reçus') + ')</span>' : '') + '</td><td><b>' + fr_(x.elec, 2) + '</b></td><td>' + fr_(x.cvc, 2) + '</td><td>' + fr_(x.fm, 2) +
             '</td><td>' + fr_(x.ecl, 2) + '</td><td>' + fr_(x.autres, 2) + '</td></tr>';
         }).join('') +
         '<tr class="tot"><td class="l">Total</td><td>' + fr_(sum('elec'), 2) + '</td><td>' + fr_(sum('cvc'), 2) + '</td><td>' + fr_(sum('fm'), 2) +
