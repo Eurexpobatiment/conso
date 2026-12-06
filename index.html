@@ -526,6 +526,7 @@ window.chargerOngletEau = function(){
         <div><label class="f">Fin</label><input type="date" id="fFin"></div>
         <div><label class="f">Mode <span class="muted">chauffage / rafraîchissement</span></label><select id="fMode" title="Catégorie du salon pour les indicateurs de performance : automatique d'après la météo, ou à corriger"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage (hiver)</option><option value="ETE">Rafraîchissement (été)</option><option value="MI">Freecooling ou aucune prestation (mi-saison)</option></select></div>
         <div><label class="f">Consigne de rafraîchissement (°C) <span class="muted">vide = seuil des réglages</span></label><input inputmode="decimal" id="fConsFroid" title="Seuil des DJF de ce salon : rafraîchissement au-dessus de cette température extérieure (ex. 18 °C pour un évènement sportif)"></div>
+        <div class="wide"><label class="f">Froid fourni par <span class="muted">groupes froid partagés : leur conso est répartie au m² et au jour entre les salons cochés présents</span></label><div class="chips" id="fFroid"></div></div>
         <div><label class="f">Surface saisie (m²) <span class="muted">si aucun hall coché</span></label><input inputmode="decimal" id="fSurface"></div>
         <div class="wide"><label class="f">Halls loués · <span id="fHallsTot"></span></label><div class="chips" id="fHalls"></div></div>
         <div class="wide"><label class="f">Plan · halls utilisés</label><div class="plan"><div id="fPlan"></div><div class="cap">Plan du RDC (fond AutoCAD) — toucher un hall pour le cocher / décocher.</div></div></div>
@@ -934,7 +935,10 @@ function openSalon(id){
   $('psTitle').textContent=id?s.salon:'Nouveau salon';
   $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fMode').value=s.mode||'';
   $('fSurface').value=v2s(s.surface); $('fGaz').value=v2s(s.gazSite!==undefined?s.gazSite:s.gaz); $('fElecParc').value=v2s(s.elecParc); $('fPV').value=v2s(s.pv);
-  $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.id&&B.params.consignesFroid?B.params.consignesFroid[s.id]:''); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
+  $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.id&&B.params.consignesFroid?B.params.consignesFroid[s.id]:'');
+  var fs=(s.id&&B.params.froidSalons&&B.params.froidSalons[s.id])||[];
+  $('fFroid').innerHTML=M.PROD_FROID.map(function(p){return '<label class="chip'+(fs.indexOf(p.id)>=0?' on':'')+'" style="cursor:pointer"><input type="checkbox" data-froid="'+p.id+'"'+(fs.indexOf(p.id)>=0?' checked':'')+' style="margin:0 5px 0 0">'+esc(p.nom)+'</label>'}).join('');
+  $('fFroid').onchange=function(e){var c=e.target.closest('.chip');if(c)c.classList.toggle('on',e.target.checked)}; $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
   renderDechetsForm(s);
   selHalls={}; (s.halls||'').split(/\s*,\s*/).filter(String).forEach(function(h){selHalls[h]=1});
   renderHallChips();
@@ -981,7 +985,7 @@ function renderSalonRes(s){
   var pt=o.parTgbt||[], sumT=function(k){return pt.reduce(function(a,t){return a+(t[k]||0)},0)};
   $('psTgbt').innerHTML=pt.length?(s.fige==='OUI'?'<div class="banner info">Salon figé : détail calculé à partir des index importés, il peut différer des totaux repris d’Excel.</div>':'')+
     '<div class="tablewrap"><table><thead><tr><th style="text-align:left">TGBT</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr></thead><tbody>'+
-    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+(t.partage?' <span class="muted" style="font-size:12px">· partagé, '+Math.round(t.partage.ratio*100)+' % de '+fmt(t.partage.mesure)+' MWh</span>':'')+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
+    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+(t.partage?' <span class="muted" style="font-size:12px">· partagé, '+Math.round(t.partage.ratio*100)+' % de '+fmt(t.partage.mesure)+' MWh</span>':'')+(t.froid?' <span class="muted" style="font-size:12px" title="Réparti au m² et au jour entre : '+esc(t.froid.avec.join(', '))+'">· groupes froid partagés : '+fmt(t.froid.part)+' MWh sur '+fmt(t.froid.mesure)+' ('+Math.round(t.froid.ratio*100)+' %)</span>':'')+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
     '<tr><td style="text-align:left"><b>Total</b></td><td><b>'+fmt(sumT('elec'))+'</b></td><td><b>'+fmt(sumT('cvc'))+'</b></td><td><b>'+fmt(sumT('fm'))+'</b></td><td><b>'+fmt(sumT('ecl'))+'</b></td><td><b>'+fmt(sumT('autres'))+'</b></td></tr>'+
     '</tbody></table></div><div style="color:var(--muted);font-size:12px;margin-top:6px">MWh, d’après les index saisis. Le gaz n’est pas réparti par hall.</div>':'<div class="empty">Aucun index saisi.</div>';
   var ban='';
@@ -1016,7 +1020,7 @@ function formSalon(){
   var s=editSalon, n=function(id){var v=parseNum($(id).value);return isNum(v)?v:''};
   return {id:s.id,salon:$('fSalon').value.trim(),debut:$('fDebut').value,fin:$('fFin').value,confort:s.confort||'',mode:$('fMode').value,
     halls:B.halls.filter(function(h){return selHalls[h.hall]}).map(function(h){return h.hall}).join(', '),
-    surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),consigneFroid:n('fConsFroid'),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
+    surface:n('fSurface'),gaz:n('fGaz'),elecParc:n('fElecParc'),pv:n('fPV'),djuForces:n('fDJU'),consigneFroid:n('fConsFroid'),froid:[].slice.call($('fFroid').querySelectorAll('[data-froid]:checked')).map(function(x){return x.dataset.froid}),elecMontage:n('fElecMontage'),joursMontage:n('fJoursMontage'),
     dateAvant:s.dateAvant||'',dateApres:s.dateApres||'',fige:s.fige||'NON',fElec:v0(s.fElec),fCVC:v0(s.fCVC),fFM:v0(s.fFM),fECL:v0(s.fECL),notes:$('fNotes').value,dechets:formDechets(s)};
 }
 /* ===== Déchets et bilan carbone (fiche salon) ===== */
@@ -1057,12 +1061,19 @@ function saveSalonObj(d){
   $('btnSaveSalon').disabled=true;
   // consigne de rafraîchissement : rangée dans les réglages (ConsignesFroid, par id de salon), pas dans le document du salon
   var aCf='consigneFroid' in d, cf=d.consigneFroid; delete d.consigneFroid;
+  var aFr='froid' in d, fr=d.froid||[]; delete d.froid;
   run('saveSalon',d).then(function(s){
-    if(!aCf)return s;
-    var m=Object.assign({},B.params.consignesFroid||{}), old=isNum(parseNum(m[s.id]))?parseNum(m[s.id]):'', nv=isNum(cf)?cf:'';
-    if(old===nv)return s;
-    if(nv==='')delete m[s.id]; else m[s.id]=nv;
-    return run('saveParams',{ConsignesFroid:m}).then(function(b){B=b;return salonById(s.id)||s});
+    var maj={};
+    if(aCf){
+      var m=Object.assign({},B.params.consignesFroid||{}), old=isNum(parseNum(m[s.id]))?parseNum(m[s.id]):'', nv=isNum(cf)?cf:'';
+      if(old!==nv){ if(nv==='')delete m[s.id]; else m[s.id]=nv; maj.ConsignesFroid=m; }
+    }
+    if(aFr){
+      var mf=Object.assign({},B.params.froidSalons||{}), of=(mf[s.id]||[]).slice().sort().join(','), nf=fr.slice().sort();
+      if(of!==nf.join(',')){ if(nf.length)mf[s.id]=nf; else delete mf[s.id]; maj.FroidSalons=mf; }
+    }
+    if(!Object.keys(maj).length)return s;
+    return run('saveParams',maj).then(function(b){B=b;return salonById(s.id)||s});
   }).then(function(s){
     replaceSalon(s); editSalon=s; $('psTitle').textContent=s.salon; $('btnDelSalon').style.display=''; $('btnGoSaisie').style.display='';
     renderSalonRes(s); renderSalons(); renderDash(); renderSaisieSelect(); toast('Salon enregistré');

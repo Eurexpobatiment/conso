@@ -79,6 +79,8 @@
       carboneGaz: num_(p.CarboneGaz) === '' ? CARBONE_GAZ : num_(p.CarboneGaz),
       // consignes de rafraîchissement propres à certains salons : { id du salon: °C } (Réglages, champ ConsignesFroid)
       consignesFroid: p.ConsignesFroid && typeof p.ConsignesFroid === 'object' ? p.ConsignesFroid : {},
+      // productions de froid partagées : { id du salon: [id des lignes de production de froid qui l'ont alimenté] }
+      froidSalons: p.FroidSalons && typeof p.FroidSalons === 'object' ? p.FroidSalons : {},
       dechetsFlux: fluxDechets_(p.DechetsFlux)
     };
   }
@@ -457,13 +459,65 @@
       src: src
     };
   }
-  function agregats_(lignes, relBySalon, salonId, espaces, lignesDe) {
+  /* ---------- Productions de froid partagées (groupes froid des TGBT 213, 516, 6.3 Sud) ----------
+   * Une production de froid alimente plusieurs halls : sa conso, mesurée sur un évènement (index saisis), est répartie
+   * jour par jour entre les évènements présents ce jour-là qui l'ont utilisée (case cochée dans leur fiche),
+   * au prorata de leur surface louée (donc au m² et au jour). Un jour sans évènement coché reste à l'évènement mesuré. */
+  var PROD_FROID = [{ id: 'L029', nom: 'TGBT 213' }, { id: 'L087', nom: 'TGBT 516' }, { id: 'L115', nom: 'TGBT 6.3 Sud' }];
+  function partagerFroid_(salons, relBySalon, lignesDe, date, P, hallsSurf) {
+    var res = {}, sel = P.froidSalons || {};
+    var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); }).map(function (s) {
+      return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), lg: lignesDe(date ? dateSalon_(s) : '') };
+    });
+    PROD_FROID.forEach(function (PF) {
+      var users = L.filter(function (x) { return (sel[x.s.id] || []).indexOf(PF.id) >= 0 && x.surf > 0; });
+      if (!users.length) return;
+      // mesures complètes de cette ligne, sur les évènements qui croisent un utilisateur
+      var mes = [];
+      L.forEach(function (x) {
+        if (!users.some(function (u) { return u.a <= x.b && u.b >= x.a; })) return;
+        var Lz = (x.lg || []).filter(function (l) { return l.id === PF.id; })[0]; if (!Lz) return;
+        var c = consoLigne_(Lz, (relBySalon[x.s.id] || {})[PF.id]);
+        if (c.vide || !c.complet) return;
+        mes.push({ x: x, c: c, n: x.b - x.a + 1 });
+      });
+      if (!mes.length) return;
+      var part = {}, base = {};
+      var add = function (id, v, m) { part[id] = (part[id] || 0) + v; if (!base[id] || m.n > base[id].n) base[id] = m; };
+      var d0 = Math.min.apply(null, mes.map(function (m) { return m.x.a; })), d1 = Math.max.apply(null, mes.map(function (m) { return m.x.b; }));
+      for (var d = d0; d <= d1; d++) {
+        // mesure de ce jour : celle qui couvre la plus longue période
+        var m = mes.filter(function (k) { return k.x.a <= d && k.x.b >= d; }).sort(function (p, q) { return q.n - p.n; })[0];
+        if (!m) continue;
+        var jour = m.c.total / m.n;
+        var pres = users.filter(function (u) { return u.a <= d && u.b >= d; });
+        if (!pres.length) { add(m.x.s.id, jour, m); continue; }
+        var tot = pres.reduce(function (t, u) { return t + u.surf; }, 0);
+        pres.forEach(function (u) { add(u.s.id, jour * u.surf / tot, m); });
+      }
+      var mesure = mes.reduce(function (t, m) { return t + m.c.total; }, 0);
+      var noms = users.map(function (u) { return u.s.salon; });
+      // les évènements mesurés sans part gardent une ligne à 0 (leur conso est partie chez les autres)
+      mes.forEach(function (m) { if (!(m.x.s.id in part)) { part[m.x.s.id] = 0; base[m.x.s.id] = m; } });
+      Object.keys(part).forEach(function (id) {
+        var m = base[id], k = m.c.total ? part[id] / m.c.total : 0;
+        (res[id] = res[id] || {})[PF.id] = {
+          nom: PF.nom, part: part[id], mesure: mesure, ratio: mesure ? part[id] / mesure : 0, avec: noms,
+          sources: mes.map(function (z) { return z.x.s.salon; }),
+          c: { parCpt: m.c.parCpt.map(function (v) { return v * k; }), total: part[id], totalHall: m.c.totalHall * k, complet: true, vide: false }
+        };
+      });
+    });
+    return res;
+  }
+  function agregats_(lignes, relBySalon, salonId, espaces, lignesDe, froid) {
     var rel = relBySalon[salonId] || {};
     var r = { elec: 0, cvc: 0, fm: 0, ecl: 0, pv: 0, lignesSaisies: 0, lignesIncompletes: 0, negatifs: 0, parTgbt: {}, ordreTgbt: [] };
     var parT = {}; (espaces || []).forEach(function (E) { parT[E.tgbt] = E; });
     lignes.forEach(function (L) {
-      var c, E = parT[L.tgbt], P = null;
-      if (E && lignesDe) { P = consoPartagee_(L, rel[L.id], E, relBySalon, lignesDe); c = P.c; }
+      var c, E = parT[L.tgbt], P = null, F = froid && froid[L.id];
+      if (F) c = F.c;
+      else if (E && lignesDe) { P = consoPartagee_(L, rel[L.id], E, relBySalon, lignesDe); c = P.c; }
       else c = consoLigne_(L, rel[L.id]);
       if (c.vide) return;
       r.lignesSaisies++;
@@ -479,6 +533,7 @@
         var nomSrc = P.src.id ? P.src.salon : '';
         if (t.partage.sources.indexOf(nomSrc) < 0) t.partage.sources.push(nomSrc);
       }
+      if (F) t.froid = { nom: F.nom, part: F.part, mesure: F.mesure, ratio: F.ratio, avec: F.avec, sources: F.sources };
       t.elec += c.totalHall;
       if (L.usage === 'CVC') t.cvc += c.total;
       else if (L.usage === 'FM') t.fm += c.total;
@@ -683,11 +738,13 @@
     var g = groupReleves_(releves);
     var date = avecHist_(D), cache = {};
     var lignesDe = function (d) { return date && d ? (cache[d] = cache[d] || readLignes(D, d)) : lignes; };
+    var froid = partagerFroid_(salons, g, lignesDe, date, P, hallsSurf);
     return salons.map(function (s) {
       var o = {}; for (var k in s) o[k] = s[k];
       // lignes de comptage telles qu'elles étaient réglées à la date du salon (changements de compteurs)
       var lg = lignesDe(date ? dateSalon_(s) : '');
-      o.ind = indicateurs_(D, s, agregats_(lg, g, s.id, s.espaces, lignesDe), P, hallsSurf, meteo, T);
+      o.ind = indicateurs_(D, s, agregats_(lg, g, s.id, s.espaces, lignesDe, froid[s.id]), P, hallsSurf, meteo, T);
+      o.ind.froid = froid[s.id] || null;
       return o;
     }).sort(function (a, b) { return (a.debut || '9999') < (b.debut || '9999') ? -1 : 1; });
   }
@@ -910,7 +967,7 @@
   root.M = {
     getBootstrap: getBootstrap, getSalonCalcule: getSalonCalcule, getReleves: getReleves,
     preparerSalon: preparerSalon, nettoyerLigne: nettoyerLigne, cfgLigne: cfgLigne, ligneAu: ligneAu, cinq: cinq, num: num_, iso: iso_, maintenant: maintenant,
-    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, CATEGORIES: CATEGORIES, ORDRE_CAT: ORDRE_CAT, modeleT: modeleT, pointsSignature: pointsSignature_, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
+    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, CATEGORIES: CATEGORIES, ORDRE_CAT: ORDRE_CAT, PROD_FROID: PROD_FROID, modeleT: modeleT, pointsSignature: pointsSignature_, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
     /* pour rapports.js : tous les salons calculés (toutes années) et les données de base */
     tousCalcules: function (D) {
       return tout(D);
