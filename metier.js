@@ -7,8 +7,8 @@
   'use strict';
   var TZ = 'Europe/Paris';
   var SALON_KEYS = ['id', 'salon', 'debut', 'fin', 'confort', 'halls', 'surface', 'elecParc', 'pv', 'gaz',
-    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode', 'consigneFroid'];
-  var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL', 'consigneFroid'];
+    'djuForces', 'elecMontage', 'joursMontage', 'dateAvant', 'dateApres', 'fige', 'fElec', 'fCVC', 'fFM', 'fECL', 'notes', 'dechets', 'mode'];
+  var SALON_NUM = ['surface', 'elecParc', 'pv', 'gaz', 'djuForces', 'elecMontage', 'joursMontage', 'fElec', 'fCVC', 'fFM', 'fECL'];
   var LIGNE_KEYS = ['id', 'ordre', 'tgbt', 'ligne', 'nb', 'coefs', 'total', 'usage', 'actif'];
 
   /* ---------- utilitaires (mêmes règles que le script) ---------- */
@@ -77,6 +77,8 @@
       meteoCleOk: !!s.meteoCleOk,
       carboneElec: num_(p.CarboneElec) === '' ? CARBONE_ELEC : num_(p.CarboneElec),
       carboneGaz: num_(p.CarboneGaz) === '' ? CARBONE_GAZ : num_(p.CarboneGaz),
+      // consignes de rafraîchissement propres à certains salons : { id du salon: °C } (Réglages, champ ConsignesFroid)
+      consignesFroid: p.ConsignesFroid && typeof p.ConsignesFroid === 'object' ? p.ConsignesFroid : {},
       dechetsFlux: fluxDechets_(p.DechetsFlux)
     };
   }
@@ -524,7 +526,7 @@
     o.parcGaz = n0_(s.elecParc) + n0_(s.gazSite === undefined ? s.gaz : s.gazSite);   // énergie du site : gaz entier, même s'il est partagé
     var djuC = 0, djf = 0, jm = 0, djuP = 0, djfP = 0, tSum = 0;
     // consigne de rafraîchissement propre au salon (ex. HYROX à 18 °C) : seuil de ses DJF ; vide = seuil des réglages
-    var cf = typeof s.consigneFroid === 'number' && isFinite(s.consigneFroid) ? s.consigneFroid : '';
+    var cf = num_((P.consignesFroid || {})[s.id]);
     o.seuilDJF = cf !== '' ? cf : P.seuilDJF; o.consigneFroid = cf;
     if (o.jours) {
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {

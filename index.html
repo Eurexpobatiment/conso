@@ -934,7 +934,7 @@ function openSalon(id){
   $('psTitle').textContent=id?s.salon:'Nouveau salon';
   $('fSalon').value=s.salon; $('fDebut').value=s.debut; $('fFin').value=s.fin; $('fConfort').value=s.confort; $('fMode').value=s.mode||'';
   $('fSurface').value=v2s(s.surface); $('fGaz').value=v2s(s.gazSite!==undefined?s.gazSite:s.gaz); $('fElecParc').value=v2s(s.elecParc); $('fPV').value=v2s(s.pv);
-  $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.consigneFroid); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
+  $('fDJU').value=v2s(s.djuForces); $('fConsFroid').value=v2s(s.id&&B.params.consignesFroid?B.params.consignesFroid[s.id]:''); $('fElecMontage').value=v2s(s.elecMontage); $('fJoursMontage').value=v2s(s.joursMontage); $('fNotes').value=s.notes||'';
   renderDechetsForm(s);
   selHalls={}; (s.halls||'').split(/\s*,\s*/).filter(String).forEach(function(h){selHalls[h]=1});
   renderHallChips();
@@ -1055,7 +1055,15 @@ function saveSalonObj(d){
   if(!d.salon){toast('Le nom du salon est obligatoire',1);return}
   if(d.debut&&d.fin&&d.fin<d.debut){toast('La date de fin est avant la date de début',1);return}
   $('btnSaveSalon').disabled=true;
+  // consigne de rafraîchissement : rangée dans les réglages (ConsignesFroid, par id de salon), pas dans le document du salon
+  var aCf='consigneFroid' in d, cf=d.consigneFroid; delete d.consigneFroid;
   run('saveSalon',d).then(function(s){
+    if(!aCf)return s;
+    var m=Object.assign({},B.params.consignesFroid||{}), old=isNum(parseNum(m[s.id]))?parseNum(m[s.id]):'', nv=isNum(cf)?cf:'';
+    if(old===nv)return s;
+    if(nv==='')delete m[s.id]; else m[s.id]=nv;
+    return run('saveParams',{ConsignesFroid:m}).then(function(b){B=b;return salonById(s.id)||s});
+  }).then(function(s){
     replaceSalon(s); editSalon=s; $('psTitle').textContent=s.salon; $('btnDelSalon').style.display=''; $('btnGoSaisie').style.display='';
     renderSalonRes(s); renderSalons(); renderDash(); renderSaisieSelect(); toast('Salon enregistré');
   }).catch(function(e){toast(errMsg(e),1)}).then(function(){$('btnSaveSalon').disabled=false});
