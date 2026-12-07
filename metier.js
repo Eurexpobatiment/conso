@@ -72,9 +72,8 @@
       // prévision : socle (kWh/m²/jour) + chauffage (kWh/m²/DJU) + rafraîchissement (kWh/m²/DJF), calés sur les salons mesurés (AUTO) ou saisis (MANUEL)
       prevMode: String(p.PrevMode || 'AUTO').toUpperCase() === 'MANUEL' ? 'MANUEL' : 'AUTO',
       prevSocle: n0_(p.PrevSocle), prevClim: n0_(p.PrevClim),
-      // talon gaz du site hors salons (cuisines, ECS, chauffage des autres espaces) : MWh/jour = base + pente × max(0, DJU − seuil)
-      // vide = calé automatiquement sur les jours sans salon
-      talonSiteManuel: { base: num_(p.TalonSiteBase), pente: num_(p.TalonSitePente), seuil: num_(p.TalonSiteSeuil) },
+      // gaz par compteur GRDF (VSA), MWh/jour : { 'AAAA-MM-JJ': [chaudières GI068691, bureaux-ateliers-cuisines GI068690] }
+      gazCompteurs: p.GazCompteurs && typeof p.GazCompteurs === 'object' ? p.GazCompteurs : {},
       confortMin: num_(p.ConfortMin), confortMax: num_(p.ConfortMax),
       meteoStation: String(p.MeteoStation || '69029001'),
       tempSheetId: String(p.TempSheetId || '').trim(),
@@ -274,58 +273,43 @@
     var hs = s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [];
     return hs.length > 0 && hs.every(function (h) { return /(^|\D)4\.[23](\D|$)/.test(h); });
   }
-  /* ---------- Talon gaz du site (hors salons) ----------
-   * Le compteur gaz du site consomme aussi sans salon : cuisines des restaurants, eau chaude sanitaire et, en hiver,
-   * chauffage des autres espaces. Modèle par jour : talon (MWh) = base + pente × max(0, DJU − seuil),
-   * calé sur les jours sans évènement consommant du gaz (montages compris : les halls n'y sont pas chauffés).
-   * Ce talon est retiré du gaz du site avant de partager l'excédent entre les salons (élec CVC + gaz et indicateurs) ;
-   * il reste compté dans le gaz total, élec + gaz et le bilan carbone. */
-  function medianeT_(t) {
-    if (!t.length) return 0;
-    t = t.slice().sort(function (a, b) { return a - b; });
-    var n = t.length; return n % 2 ? t[(n - 1) / 2] : (t[n / 2 - 1] + t[n / 2]) / 2;
+  /* ---------- Gaz par compteur ----------
+   * Deux compteurs GRDF : GI068691 = chaudières principales (16 MW) + rooftops du hall 7 : chauffage des halls ;
+   * GI068690 = chaudière des ateliers, chaudière des bureaux et salles de réunion, cuisines + ECS : hors CVC des salons.
+   * Seul le gaz des chaudières est partagé entre les salons pour élec CVC + gaz et les indicateurs ;
+   * le gaz total du site (les deux compteurs) reste partagé pour le total gaz, élec + gaz et le bilan carbone.
+   * Jour sans le détail par compteur : gaz total pris comme gaz des chaudières (signalé). */
+  function gazChaudJour_(P, d, gTot) {
+    var c = (P && P.gazCompteurs || {})[d];
+    if (!c) return null;
+    var ch = c[0], bu = c[1];
+    if (typeof ch === 'number') return ch;
+    if (typeof bu === 'number' && typeof gTot === 'number') return Math.max(0, gTot - bu);
+    return null;
   }
-  function djuDate_(meteo, P, d) { var m = meteo[d]; return m ? djuJour_(m, P).dju : ''; }
-  function calerTalonSite_(salons, D, meteo, P) {
-    var occ = {};
+  /** Jours où les chaudières tournent sans salon (plus de 2 MWh), regroupés en périodes, sur les 400 derniers jours */
+  function chaudSansSalon_(salons, P) {
+    var occ = {}, G = (P && P.gazCompteurs) || {}, lim = isoFromDayNum_(dayNum_(aujourdhui()) - 400), per = [], cur = null;
     salons.forEach(function (s) {
       if (!estJour(s.debut) || !estJour(s.fin) || sansGaz_(s)) return;
       for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) occ[isoFromDayNum_(d)] = 1;
     });
-    var pts = [];
-    ((D.srv && D.srv.site) || []).forEach(function (r) {
-      if (!estJour(r.d) || occ[r.d] || r.g === null || r.g === undefined) return;
-      var x = djuDate_(meteo, P, r.d); if (x === '') return;
-      pts.push({ x: x, g: +r.g });
+    Object.keys(G).filter(estJour).sort().forEach(function (d) {
+      var ch = G[d] && G[d][0];
+      if (d < lim || occ[d] || typeof ch !== 'number' || ch <= 2) { cur = null; return; }
+      if (cur && dayNum_(d) === dayNum_(cur.fin) + 1) { cur.fin = d; cur.mwh += ch; cur.jours++; }
+      else { cur = { debut: d, fin: d, mwh: ch, jours: 1 }; per.push(cur); }
     });
-    var R = { n: pts.length, ok: false };
-    if (pts.length < 30) return R;
-    var best = null;
-    for (var d0 = 0; d0 <= 12; d0 += 0.5) {
-      var bas = pts.filter(function (p) { return p.x <= d0 && p.g > 0; }).map(function (p) { return p.g; });
-      var a = bas.length >= 5 ? medianeT_(bas) : medianeT_(pts.filter(function (p) { return p.x < 2 && p.g > 0; }).map(function (p) { return p.g; }));
-      var hauts = pts.filter(function (p) { return p.x > d0 + 1; });
-      if (hauts.length < 10) continue;
-      var b = Math.max(0, medianeT_(hauts.map(function (p) { return (p.g - a) / (p.x - d0); })));
-      var err = pts.reduce(function (t, p) { return t + Math.abs(p.g - (a + b * Math.max(0, p.x - d0))); }, 0);
-      if (!best || err < best.err) best = { base: a, pente: b, seuil: d0, err: err };
-    }
-    if (!best) return R;
-    R.ok = true; R.base = best.base; R.pente = best.pente; R.seuil = best.seuil;
-    return R;
+    return per;
   }
-  function talonSite_(P) {
-    var M = P.talonSiteManuel || {}, A = P.talonSiteAuto || {};
-    var pick = function (k) { return M[k] !== '' && M[k] !== undefined ? M[k] : (A.ok ? A[k] : ''); };
-    var t = { base: pick('base'), pente: pick('pente'), seuil: pick('seuil') };
-    t.ok = t.base !== '' && t.pente !== '' && t.seuil !== '';
-    t.manuel = ['base', 'pente', 'seuil'].some(function (k) { return M[k] !== '' && M[k] !== undefined; });
-    return t;
+  function infoCompteurs_(P) {
+    var G = P.gazCompteurs || {}, ds = Object.keys(G).filter(estJour).sort();
+    var manq = ds.filter(function (d) { return !G[d] || typeof G[d][0] !== 'number' || typeof G[d][1] !== 'number'; });
+    return { n: ds.length, debut: ds[0] || '', fin: ds[ds.length - 1] || '', incomplets: manq.slice(-30) };
   }
-  function talonJour_(TS, dju) { return TS && TS.ok && dju !== '' ? TS.base + TS.pente * Math.max(0, dju - TS.seuil) : 0; }
 
-  function partagerGaz(salons, halls, D, meteo, P) {
-    var srv = D.srv || {}, gJour = {}, hallsSurf = {}, TS = P ? talonSite_(P) : null;
+  function partagerGaz(salons, halls, D, P) {
+    var srv = D.srv || {}, gJour = {}, hallsSurf = {};
     (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
@@ -333,7 +317,7 @@
     L.forEach(function (x) {
       var s = x.s;
       s.gazSite = s.gaz; s.gazPart = ''; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
-      s.gazExces = ''; s.gazTalonSite = ''; s.gazExcesJours = {};
+      s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
       s.simultanes = autres.map(function (y) {
         return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, sansGaz: y.sansGaz, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
@@ -341,21 +325,22 @@
       // halls 4.2 / 4.3 seuls : chauffage électrique, aucun gaz pour cet évènement (le gaz du site reste dans s.gazSite)
       if (x.sansGaz) { s.gaz = 0; return; }
       if (!s.gazDuSite || !(x.surf > 0)) return;
-      var part = 0, exces = 0, talon = 0;
+      var part = 0, exces = 0, chSite = 0;
       for (var d = x.a; d <= x.b; d++) {
         var j = isoFromDayNum_(d), g = gJour[j];
         if (g === undefined) continue;
         var tot = x.surf;
         autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) tot += y.surf; });
-        var tj = Math.min(g, talonJour_(TS, meteo ? djuDate_(meteo, P, j) : ''));
+        var ch = gazChaudJour_(P, j, g);
+        if (ch === null) { ch = g; s.gazSansDetail++; }
         part += g * x.surf / tot;
-        exces += (g - tj) * x.surf / tot;
-        talon += tj;
+        exces += ch * x.surf / tot;
+        chSite += ch;
         s.gazJours[j] = g * x.surf / tot;
-        s.gazExcesJours[j] = (g - tj) * x.surf / tot;
+        s.gazExcesJours[j] = ch * x.surf / tot;
       }
-      s.gazTalonSite = Math.round(talon * 1000) / 1000;   // talon du site sur les jours du salon (site entier)
-      s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz au-dessus du talon du site
+      s.gazChaudSite = Math.round(chSite * 1000) / 1000;   // gaz des chaudières sur les jours du salon (site entier)
+      s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières
       if (!autres.length) return;
       s.gaz = Math.round(part * 1000) / 1000;
       s.gazPart = s.gazSite > 0 ? part / s.gazSite : '';
@@ -681,15 +666,15 @@
     appliquerPrev_(o, P.modele || modeleManuel_(P));
     return o;
   }
-  /* ---------- gaz hors CVC : talon du site (cuisines, ECS, autres espaces) ----------
+  /* ---------- gaz hors CVC : compteur bureaux / ateliers / cuisines ----------
    * - salons sans chauffage (mi-saison : freecooling ou aucune prestation ; été : rafraîchissement) : tout le gaz est hors CVC ;
-   * - salons chauffés : seule la part du salon dans le gaz au-dessus du talon du site (s.gazExces) compte en chauffage.
+   * - salons chauffés : seule la part du salon dans le gaz des chaudières (s.gazExces) compte en chauffage.
    * Le gaz reste entier dans l'énergie du site, élec + gaz et le bilan carbone ; seuls élec CVC + gaz et les ratios de performance l'excluent. */
   function sansChauffage_(o) { return o.categorie === 'MI' || o.categorie === 'ETE'; }
   function finirCvcGaz_(s, o, P) {
     var gaz = n0_(s.gaz), base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
     var ex = s.gazExces === '' || s.gazExces === undefined ? gaz : Math.min(gaz, Math.max(0, s.gazExces));
-    o.gazTalonSite = s.gazTalonSite; o.gazExces = s.gazExces;
+    o.gazChaudSite = s.gazChaudSite; o.gazExces = s.gazExces; o.gazSansDetail = s.gazSansDetail;
     if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
     else { o.gazCuisine = gaz - ex; o.gazCuisineMode = 'talon'; }
     o.gazChauffage = gaz - o.gazCuisine;
@@ -856,10 +841,11 @@
   function tout(D) {
     var P = readParams(D), halls = readHalls(D), lignes = readLignes(D);
     var meteo = readMeteo(D), sal0 = appliquerSite(readSalons(D), D);
-    // talon gaz du site calé sur les jours sans salon, puis gaz des salons partagé au-dessus de ce talon
-    P.talonSiteAuto = calerTalonSite_(sal0, D, meteo, P);
-    P.talonSite = talonSite_(P);
-    var salons = partagerEspaces(partagerGaz(sal0, halls, D, meteo, P), halls);
+    // gaz des salons : seul le compteur des chaudières compte en chauffage
+    var salons = partagerEspaces(partagerGaz(sal0, halls, D, P), halls);
+    P.compteursInfo = infoCompteurs_(P);
+    P.chaudSansSalon = chaudSansSalon_(salons, P);
+    delete P.gazCompteurs;   // gros : pas renvoyé à l'interface
     var X = { P: P, halls: halls, lignes: lignes, salons: salons, releves: readReleves(D), meteo: meteo, T: readTemp(D, halls) };
     // tous les salons calculés, puis prévision calée sur eux
     var tous = salonsCalcules_(D, P, halls, lignes, salons, X.releves, X.meteo, X.T);

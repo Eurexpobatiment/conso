@@ -296,7 +296,7 @@ body.ro #pSalon .form .cap{display:none}
       <div class="form" id="pForm"></div>
       <h3 style="margin:16px 0 8px">Prévision des consommations (CVC + gaz)</h3>
       <div class="form" id="prevForm"></div>
-      <h3 style="margin:16px 0 8px">Talon gaz du site (hors salons)</h3>
+      <h3 style="margin:16px 0 8px">Gaz par compteur (chaudières / bureaux, ateliers, cuisines)</h3>
       <div class="form" id="cuisForm"></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="btnSaveParams">Enregistrer les paramètres</button></div>
     </div>
@@ -977,8 +977,8 @@ function renderSalonRes(s){
   try{renderCarbone(s)}catch(e){console.warn(e);$('psCarb').innerHTML=''}
   var frEc=froidEcart(s), frTxt=Math.abs(frEc.v)>0.005?'<div class="muted" style="font-weight:400;font-size:12px">'+(frEc.v<0?'après '+fmt(-frEc.v)+' MWh de froid cédés à '+esc(frEc.noms.join(', ')):'dont '+fmt(frEc.v)+' MWh de froid reçus de '+esc(frEc.noms.join(', ')))+'</div>':'';
   var R=[['Élec halls',fmt(o.elec)+' MWh'+frTxt],['CVC',fmt(o.cvc)+' MWh'+frTxt],['Force motrice',fmt(o.fm)+' MWh'],['Éclairage',fmt(o.ecl)+' MWh'],['Autres',fmt(o.autres)+' MWh'],
-    ['Élec CVC + gaz',fmt(o.cvcGaz)+' MWh'+(o.gazCuisine>0.005?'<div class="muted" style="font-weight:400;font-size:12px">dont gaz chauffage '+fmt(o.gazChauffage)+' MWh, hors talon gaz du site</div>':'')],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],[(s.sansGaz?'Gaz (halls 4.2 / 4.3 chauffés à l\'électricité)':s.gazPart!==''&&s.gazPart!==undefined?'Gaz (part de l\'évènement, '+Math.round(s.gazPart*100)+' % du site)':'Gaz'),fmt(s.gaz)+' MWh'+(s.gazPart!==''&&s.gazPart!==undefined?' <span class="muted" style="font-weight:400">sur '+fmt(s.gazSite)+'</span>':'')],
-    ['Gaz hors CVC (talon du site : cuisines, ECS, autres espaces)',isNum(s.gaz)&&s.gaz>0?fmt(o.gazCuisine)+' MWh <span class="muted" style="font-weight:400">'+(o.gazCuisineMode==='tout'?'tout le gaz : salon sans chauffage':(isNum(o.gazTalonSite)?'talon du site '+fmt(o.gazTalonSite)+' MWh sur la période, site entier':'talon du site'))+'</span>':'—'],['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
+    ['Élec CVC + gaz',fmt(o.cvcGaz)+' MWh'+(o.gazCuisine>0.005?'<div class="muted" style="font-weight:400;font-size:12px">dont gaz des chaudières '+fmt(o.gazChauffage)+' MWh</div>':'')],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],[(s.sansGaz?'Gaz (halls 4.2 / 4.3 chauffés à l\'électricité)':s.gazPart!==''&&s.gazPart!==undefined?'Gaz (part de l\'évènement, '+Math.round(s.gazPart*100)+' % du site)':'Gaz'),fmt(s.gaz)+' MWh'+(s.gazPart!==''&&s.gazPart!==undefined?' <span class="muted" style="font-weight:400">sur '+fmt(s.gazSite)+'</span>':'')],
+    ['Gaz hors CVC (compteur bureaux, ateliers, cuisines)',isNum(s.gaz)&&s.gaz>0?fmt(o.gazCuisine)+' MWh <span class="muted" style="font-weight:400">'+(o.gazCuisineMode==='tout'?'tout le gaz : salon sans chauffage':(isNum(o.gazChaudSite)?'chaudières du site : '+fmt(o.gazChaudSite)+' MWh sur la période':''))+(o.gazSansDetail?' · <span class="badge bad">'+o.gazSansDetail+' j sans détail par compteur</span>':'')+'</span>':'—'],['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
     ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour'+(isNum(o.consigneFroid)?' <span class="muted" style="font-weight:400">(consigne '+fmt(o.consigneFroid,1)+' °C)</span>':''),fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['Mode de chauffage',catTxt(s)],[o.perf&&o.perf.cat?esc(o.perf.lib):'Indicateur de performance',perfTxt(o)],['T extérieure moyenne',isNum(o.tmoyExt)?fmt(o.tmoyExt,1)+' °C':'—'],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh'+(o.prevDetail?' <span class="muted" style="font-weight:400">socle '+fmt(o.prevDetail.socle,1)+' + chauffage '+fmt(o.prevDetail.chauffage,1)+' + rafraîch. '+fmt(o.prevDetail.clim,1)+'</span>':''):fmt(o.prevision)],
     ['Écart / prévision',pct(o.ecart)],
     ['Lignes saisies',o.lignesSaisies+(o.lignesIncompletes?' · '+o.lignesIncompletes+' incomplète(s)':'')]];
@@ -1025,7 +1025,7 @@ function renderSalonRes(s){
         (autres.length?', partagés avec '+esc(autres.join(', '))+' : part de cet évènement <b>'+fmt(f.part)+' MWh ('+Math.round(f.ratio*100)+' %)</b>':' : utilisée par cet évènement seul, <b>'+fmt(f.part)+' MWh</b>');
     }).join(' · ')+'.<div class="muted" style="margin-top:4px">Répartition jour par jour au prorata des surfaces louées (au m² et au jour) entre les évènements présents qui ont coché cette production dans « Froid fourni par » ; un jour sans évènement coché reste à l\'évènement où les index sont relevés.</div></div>';
   }
-  if(o.gazMiSaison)ban+='<div class="banner warn">Salon de mi-saison avec '+fmt(o.gazExces)+' MWh de gaz au-dessus du talon du site ('+fmt(o.gazExces/o.jours,1)+' MWh/jour) : chauffage resté en marche ? Si oui, passe le mode en « Chauffage » pour compter ce gaz dans le CVC.</div>';
+  if(o.gazMiSaison)ban+='<div class="banner warn">Salon de mi-saison avec '+fmt(o.gazExces)+' MWh de gaz des chaudières ('+fmt(o.gazExces/o.jours,1)+' MWh/jour) : chauffage resté en marche ? Si oui, passe le mode en « Chauffage » pour compter ce gaz dans le CVC.</div>';
   $('psBanner').innerHTML=ban;
   var u=$('btnUnfreeze'); if(u)u.onclick=function(){
     if(!confirm('Remplacer les valeurs Excel par le calcul à partir des index de l\'application ?'))return;
@@ -1486,15 +1486,18 @@ function renderPrevReglages(p){
   };
 }
 function renderCuisReglages(p){
-  var A=p.talonSiteAuto||{},T=p.talonSite||{},Mn=p.talonSiteManuel||{},f2=function(v){return isNum(v)?fmt(v,2):'—'};
-  var info=A.ok?'<b>Talon calé automatiquement</b> sur '+A.n+' jours sans salon : <b>'+f2(A.base)+'</b> MWh/jour, plus <b>'+f2(A.pente)+'</b> MWh/jour par DJU au-delà de <b>'+fmt(A.seuil,1)+'</b> DJU.'
-    :'<b>Calage automatique impossible</b> : '+(A.n||0)+' jour(s) sans salon avec le gaz du site et la météo, il en faut au moins 30. Sans valeurs manuelles, aucun talon n\'est retiré.';
-  var ex=T.ok?'<br>Exemples : '+[0,5,10,15].map(function(x){return fmt(x,0)+' DJU → '+fmt(T.base+T.pente*Math.max(0,x-T.seuil),1)+' MWh'}).join(' · '):'';
-  $('cuisForm').innerHTML='<div class="wide"><div class="banner info" style="margin:0">'+info+ex+
-    '<br><span class="muted">Le compteur gaz du site consomme aussi sans salon : cuisines des restaurants, eau chaude sanitaire (ECS) et, en hiver, chauffage des autres espaces. Chaque jour, ce talon est retiré du gaz du site ; seul l\'excédent est partagé entre les salons chauffés (au prorata des surfaces) et compté dans « élec CVC + gaz », les indicateurs de performance et la prévision. Salons sans chauffage : tout leur gaz est hors CVC. Le gaz reste entier dans le total gaz, élec + gaz et le bilan carbone.</span></div></div>'+
-    [['TalonSiteBase','Base hors chauffage (MWh/jour)','base'],['TalonSitePente','Pente (MWh/jour par DJU)','pente'],['TalonSiteSeuil','Seuil de chauffe (DJU/jour)','seuil']].map(function(f){
-      return '<div><label class="f">'+f[1]+' — vide = auto</label><input inputmode="decimal" data-k="'+f[0]+'" value="'+v2s(Mn[f[2]])+'" placeholder="'+(A.ok?'auto : '+f2(A[f[2]]):'')+'"></div>'}).join('')+
-    '<div class="wide small muted">Talon utilisé : '+(T.ok?f2(T.base)+' MWh/jour + '+f2(T.pente)+' × (DJU − '+fmt(T.seuil,1)+')'+(T.manuel?' (réglage manuel)':' (automatique)'):'aucun')+'.</div>';
+  var I=p.compteursInfo||{},C=p.chaudSansSalon||[],dfr=function(d){return d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):''};
+  var info=I.n?'Détail par compteur saisi du <b>'+dfr(I.debut)+'</b> au <b>'+dfr(I.fin)+'</b> ('+I.n+' jours)'+(I.incomplets&&I.incomplets.length?' · <span class="badge bad">'+I.incomplets.length+' jour(s) incomplet(s)</span> <span class="muted">('+I.incomplets.slice(-6).map(dfr).join(', ')+(I.incomplets.length>6?'…':'')+')</span>':'')+'.'
+    :'<b>Aucun détail par compteur</b> : le gaz total du site est compté comme chauffage des salons.';
+  var cs=C.length?'<div class="banner warn" style="margin:8px 0 0">Chaudières en marche sans salon (plus de 2 MWh/jour, 400 derniers jours) : '+C.map(function(x){return (x.jours>1?dfr(x.debut)+' → '+dfr(x.fin):dfr(x.debut))+' ('+fmt(x.mwh,0)+' MWh)'}).join(' · ')+'.</div>':'';
+  $('cuisForm').innerHTML='<div class="wide"><div class="banner info" style="margin:0">'+info+
+    '<br><span class="muted">Deux compteurs GRDF : <b>GI068691</b> (chaudières principales 16 MW + rooftops du hall 7) et <b>GI068690</b> (chaudière des ateliers, bureaux et salles de réunion, cuisines + ECS). Seul le gaz des chaudières est partagé entre les salons chauffés (au prorata des surfaces) et compté dans « élec CVC + gaz », les indicateurs de performance et la prévision. Le gaz des deux compteurs reste dans le total gaz, élec + gaz et le bilan carbone.</span></div>'+cs+'</div>'+
+    '<div class="wide"><label class="f">Ajouter / corriger des jours (VSA, MWh) — une ligne par jour : AAAA-MM-JJ ; chaudières (GI068691) ; bureaux-ateliers-cuisines (GI068690)</label><textarea id="gazCptTxt" rows="4" placeholder="2026-12-01;24,99;1,50"></textarea><div class="row" style="margin-top:6px"><button class="btn" type="button" id="btnGazCpt">Enregistrer ces jours</button></div></div>';
+  $('btnGazCpt').onclick=function(){
+    var J={},n=0;String($('gazCptTxt').value||'').split(/\n/).forEach(function(l){var m=l.trim().split(/[;\t]/);if(!/^\d{4}-\d{2}-\d{2}$/.test((m[0]||'').trim()))return;var a=parseNum(m[1]),b=parseNum(m[2]);J[m[0].trim()]=[isNum(a)?a:null,isNum(b)?b:null];n++});
+    if(!n){toast('Aucune ligne reconnue (AAAA-MM-JJ;chaudières;bureaux)',1);return}
+    run('saveGazCompteurs',J).then(function(b){B=b;renderAll();toast(n+' jour(s) enregistré(s)')}).catch(function(e){toast(errMsg(e),1)});
+  };
 }
 function renderReglages(){
   var p=B.params;
@@ -1515,7 +1518,7 @@ function hallRow(h){var t=h.tgbt||'',l=tgbtsConnus();if(t&&l.indexOf(t)<0)l.push
 $('btnAddHall').onclick=function(){var d=document.createElement('div');d.innerHTML=hallRow({hall:'',surface:''});$('hForm').appendChild(d.firstChild)};
 $('btnSaveParams').onclick=function(){
   var o={};
-  [].slice.call($('pForm').querySelectorAll('[data-k]')).concat([].slice.call($('prevForm').querySelectorAll('[data-k]')),[].slice.call($('cuisForm').querySelectorAll('[data-k]'))).forEach(function(el){var k=el.dataset.k,v=el.value;if(/^TalonSite/.test(k)&&!String(v).trim()){o[k]='';return}if(el.tagName==='INPUT'&&k!=='MeteoCle'){v=parseNum(v);if(!isNum(v)){return}}o[k]=v});
+  [].slice.call($('pForm').querySelectorAll('[data-k]')).concat([].slice.call($('prevForm').querySelectorAll('[data-k]')),[].slice.call($('cuisForm').querySelectorAll('[data-k]'))).forEach(function(el){var k=el.dataset.k,v=el.value;if(el.tagName==='INPUT'&&k!=='MeteoCle'){v=parseNum(v);if(!isNum(v)){return}}o[k]=v});
   run('saveParams',o).then(function(b){B=b;renderAll();toast('Paramètres enregistrés')}).catch(function(e){toast(errMsg(e),1)});
 };
 function cbRow(f){return '<div class="cbrow" data-id="'+esc(f.id)+'"><input value="'+esc(f.nom)+'" data-cn placeholder="Nom du flux"><input inputmode="decimal" value="'+v2s(f.fe)+'" data-cf placeholder="kg/t"><input value="'+esc(f.src||'')+'" data-cs placeholder="Source du facteur"><button type="button" class="btn sm" data-cx title="Retirer">✕</button></div>'}

@@ -444,8 +444,8 @@
     if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (électricité pour le CVC + gaz de chauffage) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gazCh > 0 ? ', dont ' + pc_(gazCh / o.cvcGaz) + ' de gaz' : '') +
       (isN_(o.kwhM2JourCvc) ? ', soit ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour sur ' + fr_(o.surfaceLouee, 0) + ' m²' : '') + '.');
     if (gazCu > 0) C.conso.push(o.gazCuisineMode === 'tout'
-      ? 'Sans chauffage pendant ce salon, le gaz consommé (' + fr_(gazCu) + ' MWh) correspond aux cuisines des restaurants, à l\'eau chaude sanitaire (ECS) et aux autres espaces du site : il n\'est pas compté dans le CVC ni dans les indicateurs de performance.'
-      : 'Une part du gaz du site ne dépend pas du salon (cuisines des restaurants, eau chaude sanitaire, chauffage des autres espaces) : ' + fr_(gazCu) + ' MWh, estimés d\'après les jours sans salon et la météo, retirés du CVC et des indicateurs de performance.');
+      ? 'Sans chauffage pendant ce salon, le gaz consommé (' + fr_(gazCu) + ' MWh) correspond aux cuisines des restaurants, à l\'eau chaude sanitaire (ECS) et aux locaux du site : il n\'est pas compté dans le CVC ni dans les indicateurs de performance.'
+      : 'Une part du gaz (' + fr_(gazCu) + ' MWh) vient du compteur des cuisines des restaurants, de l\'eau chaude sanitaire et des locaux du site : elle n\'est pas comptée dans le CVC ni dans les indicateurs de performance.');
     // ---- Performance
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
     if (CAT) {
@@ -737,7 +737,7 @@
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
       [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' des ' + fr_(s.gazSite) + ' MWh du site)' : 'Gaz (GRDF)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
-      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazCuisine) > 0 ? 'Électricité pour le CVC + gaz de chauffage (hors ' + fr_(o.gazCuisine) + ' MWh de gaz du site hors salon)' : 'Électricité pour le CVC + gaz'],
+      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazCuisine) > 0 ? 'Électricité pour le CVC + gaz de chauffage (hors ' + fr_(o.gazCuisine) + ' MWh du compteur cuisines / locaux)' : 'Électricité pour le CVC + gaz'],
       (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', libR_(c.lib) + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1)] : ['n.s.', 'Indicateur de performance']; })(),
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
@@ -1340,7 +1340,7 @@
     return FB.prets().then(function () {
       var b = M.getBootstrap(FB.D);
       var head = ['Début', 'Fin', 'Jours', 'Salon', 'Surface louée (m2)', 'Elec halls (MWh)', 'CVC (MWh)', 'FM (MWh)', 'ECL (MWh)',
-        'autres (MWh)', 'Elec parc (MWh)', 'Prod PV parking (MWh)', 'Prod PV hall 4.3 (MWh)', 'Prod PV site (MWh)', 'Gaz (MWh)', 'dont gaz chauffage (MWh)', 'dont gaz hors CVC - talon du site (MWh)', 'CVC + gaz chauffage (MWh)', 'Elec+Gaz (MWh)', 'DJU retenus', 'DJU / jour', 'DJF / jour',
+        'autres (MWh)', 'Elec parc (MWh)', 'Prod PV parking (MWh)', 'Prod PV hall 4.3 (MWh)', 'Prod PV site (MWh)', 'Gaz (MWh)', 'dont gaz chauffage (MWh)', 'dont gaz hors CVC - compteur bureaux, ateliers, cuisines (MWh)', 'CVC + gaz chauffage (MWh)', 'Elec+Gaz (MWh)', 'DJU retenus', 'DJU / jour', 'DJF / jour',
         'kWh/m2/jour (global)', 'kWh/m2/DJU (CVC+gaz)', 'Catégorie', 'Indicateur', 'Unité indicateur', 'T ext moyenne (°C)', 'Prévision (MWh)', 'Écart / prévision',
         'T moy halls (°C)', 'T min (°C)', 'T max (°C)', '% relevés dans la plage confort', 'Nb relevés température'];
       var f = function (v) { return typeof v === 'number' ? String(Math.round(v * 1000) / 1000).replace('.', ',') : (v === undefined || v === null ? '' : String(v)); };

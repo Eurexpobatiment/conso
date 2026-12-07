@@ -162,7 +162,7 @@
     if (document.body) document.body.classList.toggle('ro', lecture);
     else document.addEventListener('DOMContentLoaded', function () { document.body.classList.toggle('ro', lecture); });
   }
-  var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveHalls', 'saveCorr', 'saveLignes',
+  var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveGazCompteurs', 'saveHalls', 'saveCorr', 'saveLignes',
     'saveMeteoJour', 'majMeteo', 'majMeteoAnnee', 'installerMajMeteoQuotidienne', 'pvEnregistrer', 'pvSupprimerIndispo', 'chImporterCharte', 'fbCleMeteo'];
   function refusLecture() { return Promise.reject(new Error('Consultation seule : seul le responsable peut modifier cette appli.')); }
 
@@ -340,6 +340,20 @@
         });
         return suite.then(bootstrap);
       });
+    },
+    /* Gaz par compteur GRDF (VSA) : { 'AAAA-MM-JJ': [chaudières, bureaux-ateliers-cuisines] } en MWh, fusionné avec l'existant */
+    saveGazCompteurs: function (jours) {
+      return prets().then(function () {
+        var G = Object.assign({}, (D.params && D.params.GazCompteurs) || {});
+        Object.keys(jours || {}).forEach(function (d) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+          var v = jours[d] || [], old = G[d] || [null, null];
+          var f = function (x, o) { return typeof x === 'number' && isFinite(x) ? Math.round(x * 1000) / 1000 : (o === undefined ? null : o); };
+          G[d] = [f(v[0], old[0]), f(v[1], old[1])];
+        });
+        var np = Object.assign({}, D.params, { GazCompteurs: G });
+        return reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'params'), { p: np }); }).then(function () { D.params = np; });
+      }).then(bootstrap);
     },
     saveHalls: function (list) {
       return prets().then(function () {
