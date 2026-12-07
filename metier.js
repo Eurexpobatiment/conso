@@ -276,7 +276,7 @@
   /* ---------- Gaz par compteur ----------
    * Deux compteurs GRDF : GI068691 = chaudières principales (16 MW) + rooftops du hall 7 : chauffage des halls ;
    * GI068690 = chaudière des ateliers, chaudière des bureaux et salles de réunion, cuisines + ECS, et les rooftops du hall 7 :
-   * pour les salons du hall 7, la hausse de GI068690 au-dessus de sa conso habituelle (médiane des 10 jours avant et après,
+   * pour les salons du hall 7, la hausse de GI068690 au-dessus de sa conso habituelle (médiane des 10 jours avant le salon,
    * hors salons du hall 7) compte en chauffage (rooftops), partagée entre les salons du hall 7 présents ce jour-là.
    * Seul le gaz des chaudières est partagé entre les salons pour élec CVC + gaz et les indicateurs ;
    * le gaz total du site (les deux compteurs) reste partagé pour le total gaz, élec + gaz et le bilan carbone.
@@ -327,8 +327,13 @@
     L.forEach(function (x) { if (x.h7) for (var d = x.a; d <= x.b; d++) occ7[d] = 1; });
     L.forEach(function (x) {
       if (!x.h7) return;
+      // jours de référence : les 10 jours avant le salon (hors salons du hall 7 et jours sans donnée) ;
+      // moins de 5 jours trouvés : on recule jusqu'à 30 jours avant. Le résultat ne dépend pas des jours d'après.
       var ref = [];
-      for (var k = 1; k <= 10; k++) [x.a - k, x.b + k].forEach(function (d) { var c = G[isoFromDayNum_(d)]; if (!occ7[d] && c && typeof c[1] === 'number') ref.push(c[1]); });
+      for (var k = 1; k <= 30 && (k <= 10 || ref.length < 5); k++) {
+        var d = x.a - k, c = G[isoFromDayNum_(d)];
+        if (!occ7[d] && c && typeof c[1] === 'number') ref.push(c[1]);
+      }
       x.base7 = ref.length >= 3 ? medianeT_(ref) : null;
     });
     L.forEach(function (x) {
