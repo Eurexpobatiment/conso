@@ -275,9 +275,8 @@
   }
   /* ---------- Gaz par compteur ----------
    * Deux compteurs GRDF : GI068691 = chaudières principales (16 MW) + rooftops du hall 7 : chauffage des halls ;
-   * GI068690 = chaudière des ateliers, chaudière des bureaux et salles de réunion, cuisines + ECS, et les rooftops du hall 7 :
-   * pour les salons du hall 7, la hausse de GI068690 au-dessus de sa conso habituelle (médiane des 10 jours avant le salon,
-   * hors salons du hall 7) compte en chauffage (rooftops), partagée entre les salons du hall 7 présents ce jour-là.
+   * GI068690 = chaudière des ateliers, chaudière des bureaux et salles de réunion, cuisines + ECS : hors CVC des salons.
+   * Les rooftops du hall 7 sont sur le réseau de la chaufferie (GI068691).
    * Seul le gaz des chaudières est partagé entre les salons pour élec CVC + gaz et les indicateurs ;
    * le gaz total du site (les deux compteurs) reste partagé pour le total gaz, élec + gaz et le bilan carbone.
    * Jour sans le détail par compteur : gaz total pris comme gaz des chaudières (signalé). */
@@ -322,24 +321,10 @@
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
       .map(function (s) { return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s) }; });
-    // rooftops du hall 7 (compteur GI068690) : hausse au-dessus de la conso habituelle, par jour
-    var G = (P && P.gazCompteurs) || {}, occ7 = {};
-    L.forEach(function (x) { if (x.h7) for (var d = x.a; d <= x.b; d++) occ7[d] = 1; });
-    L.forEach(function (x) {
-      if (!x.h7) return;
-      // jours de référence : les 10 jours avant le salon (hors salons du hall 7 et jours sans donnée) ;
-      // moins de 5 jours trouvés : on recule jusqu'à 30 jours avant. Le résultat ne dépend pas des jours d'après.
-      var ref = [];
-      for (var k = 1; k <= 30 && (k <= 10 || ref.length < 5); k++) {
-        var d = x.a - k, c = G[isoFromDayNum_(d)];
-        if (!occ7[d] && c && typeof c[1] === 'number') ref.push(c[1]);
-      }
-      x.base7 = ref.length >= 3 ? medianeT_(ref) : null;
-    });
     L.forEach(function (x) {
       var s = x.s;
       s.gazSite = s.gaz; s.gazPart = ''; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
-      s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0; s.gazRooftops = ''; s.baseBureaux = x.h7 ? x.base7 : '';
+      s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
       s.simultanes = autres.map(function (y) {
         return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, sansGaz: y.sansGaz, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
@@ -347,7 +332,7 @@
       // halls 4.2 / 4.3 seuls : chauffage électrique, aucun gaz pour cet évènement (le gaz du site reste dans s.gazSite)
       if (x.sansGaz) { s.gaz = 0; return; }
       if (!s.gazDuSite || !(x.surf > 0)) return;
-      var part = 0, exces = 0, chSite = 0, roof = 0;
+      var part = 0, exces = 0, chSite = 0;
       for (var d = x.a; d <= x.b; d++) {
         var j = isoFromDayNum_(d), g = gJour[j];
         if (g === undefined) continue;
@@ -360,16 +345,7 @@
         chSite += ch;
         s.gazJours[j] = g * x.surf / tot;
         s.gazExcesJours[j] = ch * x.surf / tot;
-        // rooftops du hall 7 : partagés entre les salons du hall 7 présents ce jour-là
-        var cb = G[j];
-        if (x.h7 && x.base7 !== null && cb && typeof cb[1] === 'number' && cb[1] > x.base7) {
-          var t7 = x.surf;
-          autres.forEach(function (y) { if (y.h7 && y.a <= d && y.b >= d) t7 += y.surf; });
-          var r = (cb[1] - x.base7) * x.surf / t7;
-          roof += r; exces += r; s.gazExcesJours[j] += r;
-        }
       }
-      if (x.h7) s.gazRooftops = Math.round(roof * 1000) / 1000;
       s.gazChaudSite = Math.round(chSite * 1000) / 1000;   // gaz des chaudières sur les jours du salon (site entier)
       s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières
       if (!autres.length) return;
@@ -709,7 +685,6 @@
     if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
     else { o.gazCuisine = Math.max(0, gaz - ex); o.gazCuisineMode = 'talon'; }
     o.gazChauffage = o.gazCuisineMode === 'tout' ? 0 : ex;
-    o.gazRooftops = s.gazRooftops; o.baseBureaux = s.baseBureaux;
     o.cvcGaz = o.cvc + o.gazChauffage;
     var ok = o.djuJour !== '' && o.djuJour >= P.seuilHiver;
     o.kwhM2JourCvc = base ? o.cvcGaz * 1000 / base : '';
