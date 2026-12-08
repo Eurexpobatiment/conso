@@ -319,6 +319,18 @@
     var hs = String(s.halls || '').split(/\s*,\s*/).filter(String);
     return hs.length > 0 && hs.every(function (h) { return /galerie\s*7/i.test(h) || /(^|[^\d.])7\s*[AB]?$/i.test(h.trim()); });
   }
+  /** Surfaces chauffées au gaz d'un évènement : halls chauffés par la chaufferie (ch) et hall 7 chauffé par ses rooftops (h7).
+   *  Halls 4.2 et 4.3 exclus (chauffage électrique). Halls inconnus : surface louée comptée côté chaufferie. */
+  function surfGaz_(s, hallsSurf) {
+    var hs = s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [], ch = 0, h7 = 0, connus = 0;
+    hs.forEach(function (h) {
+      var a = hallsSurf[h] || 0; if (a > 0) connus++;
+      if (/(^|\D)4\.[23](\D|$)/.test(h)) return;
+      if (/galerie\s*7/i.test(h) || /(^|[^\d.])7\s*[AB]?$/i.test(h.trim())) h7 += a; else ch += a;
+    });
+    if (!connus) ch = surfaceLouee_(s, hallsSurf);
+    return { ch: ch, h7: h7 };
+  }
   /** Gaz mesuré par les compteurs gaz du salon (lignes d'usage GAZ, relevés avant / après complets), en MWh */
   function gazMesure_(D, salons, lignes, releves) {
     var g = groupReleves_(releves), date = avecHist_(D), cache = {};
@@ -354,11 +366,27 @@
     L.forEach(function (x) {
       x.mes = !x.sansGaz && typeof x.s.gazMesure === 'number' && hall7Seul_(x.s);
       if (x.mes) for (var d = x.a; d <= x.b; d++) mesJour[d] = (mesJour[d] || 0) + x.s.gazMesure / (x.b - x.a + 1);
+      x.sg = surfGaz_(x.s, hallsSurf);
+    });
+    // compteur de la chaufferie relevé à la GTC (avant / après) : part de la chaufferie dans le gros compteur GRDF
+    // (chaudières + rooftops du hall 7) sur la période de relevé ; le reste = rooftops du hall 7
+    var rCh = {};
+    L.forEach(function (x) {
+      var m = x.s.gazChaufMesure;
+      if (typeof m !== 'number') return;
+      var a0 = estJour(x.s.dateAvant) ? dayNum_(x.s.dateAvant) : x.a, b0 = estJour(x.s.dateApres) ? dayNum_(x.s.dateApres) : x.b;
+      if (b0 < a0 || b0 - a0 > 60) { a0 = x.a; b0 = x.b; }
+      var big = 0, n = 0;
+      for (var d = a0; d <= b0; d++) { var j = isoFromDayNum_(d), c = gazChaudJour_(P, j, gJour[j]); if (typeof c === 'number') { big += c; n++; } }
+      if (!n || !(big > 0)) return;
+      var r = Math.max(0, Math.min(1, m / big));
+      x.s.gazChaufRatio = r;
+      for (var k = a0; k <= b0; k++) { var o = rCh[k] || (rCh[k] = { t: 0, n: 0 }); o.t += r; o.n++; }
     });
     L.forEach(function (x) {
       var s = x.s;
       s.gazSite = s.gaz; s.gazPart = ''; s.gazMesureUtilise = !!x.mes; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
-      s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0;
+      s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0; s.gazRooftopsSite = ''; s.gazChaufUtilise = false;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
       s.simultanes = autres.map(function (y) {
         return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, sansGaz: y.sansGaz, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
@@ -366,21 +394,35 @@
       // halls 4.2 / 4.3 seuls : chauffage électrique, aucun gaz pour cet évènement (le gaz du site reste dans s.gazSite)
       if (x.sansGaz) { s.gaz = 0; return; }
       if (!s.gazDuSite || !(x.surf > 0)) return;
-      var part = 0, exces = 0, chSite = 0;
+      var part = 0, exces = 0, chSite = 0, roofSite = 0, avecGtc = 0;
       for (var d = x.a; d <= x.b; d++) {
         var j = isoFromDayNum_(d), g = gJour[j];
         if (g === undefined) continue;
-        var tot = x.surf, totCh = x.surf;
-        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) { tot += y.surf; if (!y.mes) totCh += y.surf; } });
-        var ch = gazChaudJour_(P, j, g);
+        // totCh : surfaces chauffées au gaz (halls 4.2 / 4.3 exclus, chauffage électrique)
+        var sgx = x.sg.ch + x.sg.h7, tot = x.surf, totCh = sgx;
+        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) { tot += y.surf; if (!y.mes) totCh += y.sg.ch + y.sg.h7; } });
+        var ch = gazChaudJour_(P, j, g), detail = ch !== null;
         if (ch === null) { ch = g; s.gazSansDetail++; }
         part += g * x.surf / tot;
-        if (!x.mes) exces += Math.max(0, ch - (mesJour[d] || 0)) * x.surf / totCh;
+        if (!x.mes) {
+          var rc = rCh[d];
+          if (rc && detail) {
+            // chaufferie relevée : gaz de la chaufferie partagé entre les halls chauffés par la chaufferie,
+            // rooftops (gros compteur − chaufferie) partagés entre les évènements du hall 7 (hors hall 7 mesuré au 92bis)
+            var r = rc.t / rc.n, chf = ch * r, roof = Math.max(0, ch * (1 - r) - (mesJour[d] || 0));
+            var sCh = x.sg.ch, sH7 = x.sg.h7;
+            autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) { sCh += y.sg.ch; if (!y.mes) sH7 += y.sg.h7; } });
+            exces += (sCh > 0 ? chf * x.sg.ch / sCh : 0) + (sH7 > 0 ? roof * x.sg.h7 / sH7 : 0);
+            roofSite += ch * (1 - r); avecGtc++;
+          } else if (totCh > 0) exces += Math.max(0, ch - (mesJour[d] || 0)) * sgx / totCh;
+        }
         chSite += ch;
         s.gazJours[j] = g * x.surf / tot;
         s.gazExcesJours[j] = ch * x.surf / tot;
       }
       s.gazChaudSite = Math.round(chSite * 1000) / 1000;   // gaz des chaudières sur les jours du salon (site entier)
+      s.gazRooftopsSite = avecGtc ? Math.round(roofSite * 1000) / 1000 : '';   // rooftops du hall 7 sur les jours du salon (site entier)
+      s.gazChaufUtilise = avecGtc > 0;
       if (x.mes) exces = s.gazMesure;
       s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières (ou gaz mesuré du hall 7)
       if (!autres.length) return;
@@ -722,7 +764,8 @@
     o.gazChaudSite = s.gazChaudSite; o.gazExces = s.gazExces; o.gazSansDetail = s.gazSansDetail; o.gazMesure = s.gazMesureUtilise ? s.gazMesure : '';
     // chaufferie relevée à la GTC : rooftops du hall 7 ≈ gros compteur GRDF (chaudières + rooftops) sur les jours du salon − chaufferie
     o.gazChaufMesure = typeof s.gazChaufMesure === 'number' ? s.gazChaufMesure : '';
-    o.gazRooftops = (o.gazChaufMesure !== '' && typeof s.gazChaudSite === 'number' && !s.gazSansDetail) ? Math.round((s.gazChaudSite - o.gazChaufMesure) * 1000) / 1000 : '';
+    o.gazRooftops = typeof s.gazRooftopsSite === 'number' ? s.gazRooftopsSite : '';
+    o.gazChaufUtilise = !!s.gazChaufUtilise;
     if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
     else { o.gazCuisine = Math.max(0, gaz - ex); o.gazCuisineMode = 'talon'; }
     o.gazChauffage = o.gazCuisineMode === 'tout' ? 0 : ex;
