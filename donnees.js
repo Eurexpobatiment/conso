@@ -91,7 +91,7 @@
     onSnap(F.collection(db, 'ConsoConfig'), function (s) {
       s.docs.forEach(function (d) {
         var x = d.data();
-        if (d.id === 'params') D.params = x.p || {};
+        if (d.id === 'params') { D.params = x.p || {}; fusionSite(); }
         else if (d.id === 'halls') D.halls = x.liste || [];
         else if (d.id === 'lignes') D.lignes = x.liste || [];
         else if (d.id === 'corr') D.corr = x.map || {};
@@ -107,7 +107,7 @@
       if (s.size || !s.metadata.fromCache) arrive('releves');
     }, ko);
     onSnap(F.doc(db, 'ConsoServeur', 'donnees'), function (s) {
-      if (s.exists()) { try { D.srv = JSON.parse(s.data().json || '{}'); } catch (e) { D.srv = {}; } }
+      if (s.exists()) { try { D.srv = JSON.parse(s.data().json || '{}'); } catch (e) { D.srv = {}; } D.srvSiteBrut = D.srv.site || []; fusionSite(); }
       if (s.exists() || !s.metadata.fromCache) arrive('srv');
     }, ko);
     // Météo récupérée par la fonction Firebase (ou saisie dans l'appli) : complète / remplace celle du script
@@ -162,7 +162,7 @@
     if (document.body) document.body.classList.toggle('ro', lecture);
     else document.addEventListener('DOMContentLoaded', function () { document.body.classList.toggle('ro', lecture); });
   }
-  var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveGazCompteurs', 'saveHalls', 'saveCorr', 'saveLignes',
+  var MODIFS = ['saveReleve', 'setDatesReleve', 'setDatesSalon', 'saveSalon', 'deleteSalon', 'saveParams', 'saveGazCompteurs', 'saveSiteVSA', 'saveHalls', 'saveCorr', 'saveLignes',
     'saveMeteoJour', 'majMeteo', 'majMeteoAnnee', 'installerMajMeteoQuotidienne', 'pvEnregistrer', 'pvSupprimerIndispo', 'chImporterCharte', 'fbCleMeteo'];
   function refusLecture() { return Promise.reject(new Error('Consultation seule : seul le responsable peut modifier cette appli.')); }
 
@@ -262,12 +262,33 @@
   /** Relit tout de suite les données publiées par le script (après une action du script) */
   function relireServeur() {
     return F.getDocFromServer(F.doc(db, 'ConsoServeur', 'donnees')).then(function (s) {
-      if (s.exists()) D.srv = JSON.parse(s.data().json || '{}');
+      if (s.exists()) { D.srv = JSON.parse(s.data().json || '{}'); D.srvSiteBrut = D.srv.site || []; fusionSite(); }
     }).catch(function () {});
   }
 
-  /* ================= Fonctions appelées par l'interface ================= */
-  function bootstrap() { return M.getBootstrap(D); }
+  /* Consommations du site importées de VSA (Réglages > Import VSA), dans Firebase (ConsoConfig/params) :
+   *   SiteVSA { 'AAAA-MM-JJ': { e: [Enedis 30001910851712, Enedis 30001914149098], g: [chaudières GI068691, bureaux-ateliers-cuisines GI068690] } } MWh.
+   *   Élec : jour de consommation. Gaz : jour J = relevé GRDF daté J+1 dans VSA (le relevé GRDF couvre la veille).
+   * Ces jours remplacent ceux de l'onglet Conso_Site du classeur (Firebase l'emporte). Le détail du gaz est aussi
+   * recopié dans GazCompteurs (part des chaudières pour les salons). */
+  function fusionSite() {
+    if (!D.srv) return;
+    var brut = D.srvSiteBrut || D.srv.site || [], m = {}, n = 0;
+    brut.forEach(function (r) { if (r && r.d) m[r.d] = { d: r.d, e: r.e == null ? null : r.e, g: r.g == null ? null : r.g }; });
+    var S = (D.params && D.params.SiteVSA) || {};
+    var ok2 = function (v) { return Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number'; };
+    Object.keys(S).forEach(function (d) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !S[d]) return;
+      var j = m[d] || (m[d] = { d: d, e: null, g: null });
+      if (ok2(S[d].e)) { j.e = Math.round((S[d].e[0] + S[d].e[1]) * 1000) / 1000; n++; }
+      if (ok2(S[d].g)) { j.g = Math.round((S[d].g[0] + S[d].g[1]) * 1000) / 1000; n++; }
+      else if (S[d].gAttente) j.g = null;
+    });
+    D.srv.site = Object.keys(m).sort().map(function (k) { return m[k]; });
+    if (n) D.srv.siteOk = true;
+  }
+
+  function bootstrap() { fusionSite(); return M.getBootstrap(D); }
   var LOCAL = {
     getBootstrap: function () { return prets().then(bootstrap); },
     getReleves: function (sid) { return prets().then(function () { return M.getReleves(D, sid); }); },
@@ -354,6 +375,26 @@
         var np = Object.assign({}, D.params, { GazCompteurs: G });
         return reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'params'), { p: np }); }).then(function () { D.params = np; });
       }).then(bootstrap);
+    },
+    /* Import VSA (Réglages) : jours = { 'AAAA-MM-JJ': { e: [e1, e2] | absent, g: [chaudières, bureaux] | null (= gaz en attente) | absent } } en MWh.
+     * Les jours fournis remplacent ceux déjà enregistrés (élec et gaz séparément). */
+    saveSiteVSA: function (jours) {
+      return prets().then(function () {
+        var S = Object.assign({}, (D.params && D.params.SiteVSA) || {}), G = Object.assign({}, (D.params && D.params.GazCompteurs) || {});
+        var r3 = function (x) { return typeof x === 'number' && isFinite(x) ? Math.round(x * 1000) / 1000 : null; };
+        var ne = 0, ng = 0;
+        Object.keys(jours || {}).forEach(function (d) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+          var x = jours[d] || {}, o = Object.assign({}, S[d] || {});
+          if (Array.isArray(x.e)) { o.e = [r3(x.e[0]), r3(x.e[1])]; ne++; }
+          if (x.g === null) { delete o.g; o.gAttente = true; delete G[d]; ng++; }
+          else if (Array.isArray(x.g)) { o.g = [r3(x.g[0]), r3(x.g[1])]; delete o.gAttente; G[d] = o.g.slice(); ng++; }
+          S[d] = o;
+        });
+        var np = Object.assign({}, D.params, { SiteVSA: S, GazCompteurs: G });
+        return reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'params'), { p: np }); })
+          .then(function () { D.params = np; fusionSite(); return { elec: ne, gaz: ng }; });
+      });
     },
     saveHalls: function (list) {
       return prets().then(function () {
