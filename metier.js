@@ -315,15 +315,40 @@
     var n = t.length; return n % 2 ? t[(n - 1) / 2] : (t[n / 2 - 1] + t[n / 2]) / 2;
   }
   function hall7_(s) { return /(^|[^\d.])7\s*[AB]?(\s|,|$)/i.test(String(s.halls || '')); }
+  function hall7Seul_(s) {
+    var hs = String(s.halls || '').split(/\s*,\s*/).filter(String);
+    return hs.length > 0 && hs.every(function (h) { return /galerie\s*7/i.test(h) || /(^|[^\d.])7\s*[AB]?$/i.test(h.trim()); });
+  }
+  /** Gaz mesuré par les compteurs gaz du salon (lignes d'usage GAZ, relevés avant / après complets), en MWh */
+  function gazMesure_(D, salons, lignes, releves) {
+    var g = groupReleves_(releves), date = avecHist_(D), cache = {};
+    salons.forEach(function (s) {
+      var lg = date ? (cache[dateSalon_(s)] = cache[dateSalon_(s)] || readLignes(D, dateSalon_(s))) : lignes, tot = 0, n = 0, ok = true;
+      lg.forEach(function (L) {
+        if (L.usage !== 'GAZ') return;
+        var c = consoLigne_(L, (g[s.id] || {})[L.id]);
+        if (c.vide) return;
+        n++; if (!c.complet) ok = false; tot += c.total;
+      });
+      s.gazMesure = n && ok ? Math.max(0, tot) : '';
+    });
+  }
   function partagerGaz(salons, halls, D, P) {
     var srv = D.srv || {}, gJour = {}, hallsSurf = {};
     (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
       .map(function (s) { return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s) }; });
+    // salons du hall 7 seul avec le compteur gaz du hall relevé : gaz de chauffage mesuré, réparti sur ses jours ;
+    // ce gaz est retiré du gaz des chaudières partagé entre les autres salons
+    var mesJour = {};
+    L.forEach(function (x) {
+      x.mes = !x.sansGaz && typeof x.s.gazMesure === 'number' && hall7Seul_(x.s);
+      if (x.mes) for (var d = x.a; d <= x.b; d++) mesJour[d] = (mesJour[d] || 0) + x.s.gazMesure / (x.b - x.a + 1);
+    });
     L.forEach(function (x) {
       var s = x.s;
-      s.gazSite = s.gaz; s.gazPart = ''; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
+      s.gazSite = s.gaz; s.gazPart = ''; s.gazMesureUtilise = !!x.mes; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz;
       s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
       s.simultanes = autres.map(function (y) {
@@ -336,18 +361,19 @@
       for (var d = x.a; d <= x.b; d++) {
         var j = isoFromDayNum_(d), g = gJour[j];
         if (g === undefined) continue;
-        var tot = x.surf;
-        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) tot += y.surf; });
+        var tot = x.surf, totCh = x.surf;
+        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) { tot += y.surf; if (!y.mes) totCh += y.surf; } });
         var ch = gazChaudJour_(P, j, g);
         if (ch === null) { ch = g; s.gazSansDetail++; }
         part += g * x.surf / tot;
-        exces += ch * x.surf / tot;
+        if (!x.mes) exces += Math.max(0, ch - (mesJour[d] || 0)) * x.surf / totCh;
         chSite += ch;
         s.gazJours[j] = g * x.surf / tot;
         s.gazExcesJours[j] = ch * x.surf / tot;
       }
       s.gazChaudSite = Math.round(chSite * 1000) / 1000;   // gaz des chaudières sur les jours du salon (site entier)
-      s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières
+      if (x.mes) exces = s.gazMesure;
+      s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières (ou gaz mesuré du hall 7)
       if (!autres.length) return;
       s.gaz = Math.round(part * 1000) / 1000;
       s.gazPart = s.gazSite > 0 ? part / s.gazSite : '';
@@ -583,6 +609,8 @@
       else if (E && lignesDe) { P = consoPartagee_(L, rel[L.id], E, relBySalon, lignesDe); c = P.c; }
       else c = consoLigne_(L, rel[L.id]);
       if (c.vide) return;
+      // compteur gaz (ex. 92bis du hall 7) : mesure du gaz du salon, hors électricité
+      if (L.usage === 'GAZ') { r.gazLignes = (r.gazLignes || 0) + 1; if (c.complet) r.gazMes = (r.gazMes || 0) + c.total; else r.gazIncomplet = true; return; }
       r.lignesSaisies++;
       if (!c.complet) r.lignesIncompletes++;
       if (c.complet && c.total < -1e-9) r.negatifs++;
@@ -681,7 +709,7 @@
   function finirCvcGaz_(s, o, P) {
     var gaz = n0_(s.gaz), base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
     var ex = s.gazExces === '' || s.gazExces === undefined ? gaz : Math.max(0, s.gazExces);
-    o.gazChaudSite = s.gazChaudSite; o.gazExces = s.gazExces; o.gazSansDetail = s.gazSansDetail;
+    o.gazChaudSite = s.gazChaudSite; o.gazExces = s.gazExces; o.gazSansDetail = s.gazSansDetail; o.gazMesure = s.gazMesureUtilise ? s.gazMesure : '';
     if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
     else { o.gazCuisine = Math.max(0, gaz - ex); o.gazCuisineMode = 'talon'; }
     o.gazChauffage = o.gazCuisineMode === 'tout' ? 0 : ex;
@@ -848,7 +876,8 @@
   function tout(D) {
     var P = readParams(D), halls = readHalls(D), lignes = readLignes(D);
     var meteo = readMeteo(D), sal0 = appliquerSite(readSalons(D), D);
-    // gaz des salons : seul le compteur des chaudières compte en chauffage
+    // gaz des salons : seul le compteur des chaudières compte en chauffage ; compteur gaz du hall 7 relevé : gaz mesuré
+    gazMesure_(D, sal0, lignes, readReleves(D));
     var salons = partagerEspaces(partagerGaz(sal0, halls, D, P), halls);
     P.compteursInfo = infoCompteurs_(P);
     P.chaudSansSalon = chaudSansSalon_(salons, P);
@@ -1023,7 +1052,7 @@
     var coefs = String(L.coefs === '' || L.coefs == null ? '1' : L.coefs).split(';').map(function (c) { var n = num_(c); return n === '' ? 1 : n; });
     while (coefs.length < nb) coefs.push(1);
     var u = String(L.usage || '').trim().toUpperCase();
-    if (['', 'CVC', 'FM', 'ECL', 'PV'].indexOf(u) < 0) u = '';
+    if (['', 'CVC', 'FM', 'ECL', 'PV', 'GAZ'].indexOf(u) < 0) u = '';
     return {
       nb: nb, coefs: coefs.slice(0, nb).join(';'), total: String(L.total || '').trim().toUpperCase(), usage: u,
       actif: String(L.actif || '').toUpperCase() === 'NON' ? 'NON' : 'OUI'
