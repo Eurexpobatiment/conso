@@ -93,7 +93,7 @@
         var x = d.data();
         if (d.id === 'params') { D.params = x.p || {}; fusionSite(); }
         else if (d.id === 'halls') D.halls = x.liste || [];
-        else if (d.id === 'lignes') D.lignes = x.liste || [];
+        else if (d.id === 'lignes') { D.lignes = x.liste || []; ligneChaufferie(); }
         else if (d.id === 'corr') D.corr = x.map || {};
       });
       if (s.size || !s.metadata.fromCache) arrive('config');
@@ -271,6 +271,16 @@
    *   Élec : jour de consommation. Gaz : jour J = relevé GRDF daté J+1 dans VSA (le relevé GRDF couvre la veille).
    * Ces jours remplacent ceux de l'onglet Conso_Site du classeur (Firebase l'emporte). Le détail du gaz est aussi
    * recopié dans GazCompteurs (part des chaudières pour les salons). */
+  /* Compteur gaz de la chaufferie (GTC PcVue, variable CLIM_PROD_CHAUD_CPT_GAZ_TM), relevé avant / après salon dans
+   * « Saisie des index ». Ajouté d'office tant qu'aucune ligne d'usage GAZCH n'existe ; enregistré dans les lignes de
+   * comptage à la prochaine modification des Réglages. Index en dizaines de m³ : × 0,112 = MWh (10 m³ × 11,2 kWh/m³). */
+  function ligneChaufferie() {
+    var L = D.lignes || [];
+    if (L.some(function (x) { return String(x && x.usage || '').toUpperCase() === 'GAZCH'; })) return;
+    var ordre = L.reduce(function (m, x) { var o = Number(x && x.ordre); return isFinite(o) && o > m ? o : m; }, 0) + 1;
+    D.lignes = L.concat([{ id: 'LGCH', ordre: ordre, tgbt: 'Chaufferie (GTC)', ligne: 'Compteur gaz chaufferie GTC (CLIM_PROD_CHAUD_CPT_GAZ_TM), index en dizaines de m³',
+      nb: 1, coefs: [0.112], total: '', usage: 'GAZCH', actif: 'OUI' }]);
+  }
   function fusionSite() {
     if (!D.srv) return;
     var brut = D.srvSiteBrut || D.srv.site || [], m = {}, n = 0;

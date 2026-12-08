@@ -331,6 +331,15 @@
         n++; if (!c.complet) ok = false; tot += c.total;
       });
       s.gazMesure = n && ok ? Math.max(0, tot) : '';
+      // compteur gaz de la chaufferie (GTC) relevé avant / après : gaz des chaudières, hors rooftops du hall 7
+      var tc = 0, nc = 0, okc = true;
+      lg.forEach(function (L) {
+        if (L.usage !== 'GAZCH') return;
+        var c = consoLigne_(L, (g[s.id] || {})[L.id]);
+        if (c.vide) return;
+        nc++; if (!c.complet) okc = false; tc += c.total;
+      });
+      s.gazChaufMesure = nc && okc ? Math.max(0, tc) : '';
     });
   }
   function partagerGaz(salons, halls, D, P) {
@@ -610,6 +619,7 @@
       else c = consoLigne_(L, rel[L.id]);
       if (c.vide) return;
       // compteur gaz (ex. 92bis du hall 7) : mesure du gaz du salon, hors électricité
+      if (L.usage === 'GAZCH') { r.gazChLignes = (r.gazChLignes || 0) + 1; return; }
       if (L.usage === 'GAZ') { r.gazLignes = (r.gazLignes || 0) + 1; if (c.complet) r.gazMes = (r.gazMes || 0) + c.total; else r.gazIncomplet = true; return; }
       r.lignesSaisies++;
       if (!c.complet) r.lignesIncompletes++;
@@ -710,6 +720,9 @@
     var gaz = n0_(s.gaz), base = o.surfaceLouee && o.jours ? o.surfaceLouee * o.jours : 0;
     var ex = s.gazExces === '' || s.gazExces === undefined ? gaz : Math.max(0, s.gazExces);
     o.gazChaudSite = s.gazChaudSite; o.gazExces = s.gazExces; o.gazSansDetail = s.gazSansDetail; o.gazMesure = s.gazMesureUtilise ? s.gazMesure : '';
+    // chaufferie relevée à la GTC : rooftops du hall 7 ≈ gros compteur GRDF (chaudières + rooftops) sur les jours du salon − chaufferie
+    o.gazChaufMesure = typeof s.gazChaufMesure === 'number' ? s.gazChaufMesure : '';
+    o.gazRooftops = (o.gazChaufMesure !== '' && typeof s.gazChaudSite === 'number' && !s.gazSansDetail) ? Math.round((s.gazChaudSite - o.gazChaufMesure) * 1000) / 1000 : '';
     if (sansChauffage_(o)) { o.gazCuisine = gaz; o.gazCuisineMode = 'tout'; }
     else { o.gazCuisine = Math.max(0, gaz - ex); o.gazCuisineMode = 'talon'; }
     o.gazChauffage = o.gazCuisineMode === 'tout' ? 0 : ex;
@@ -1052,7 +1065,7 @@
     var coefs = String(L.coefs === '' || L.coefs == null ? '1' : L.coefs).split(';').map(function (c) { var n = num_(c); return n === '' ? 1 : n; });
     while (coefs.length < nb) coefs.push(1);
     var u = String(L.usage || '').trim().toUpperCase();
-    if (['', 'CVC', 'FM', 'ECL', 'PV', 'GAZ'].indexOf(u) < 0) u = '';
+    if (['', 'CVC', 'FM', 'ECL', 'PV', 'GAZ', 'GAZCH'].indexOf(u) < 0) u = '';
     return {
       nb: nb, coefs: coefs.slice(0, nb).join(';'), total: String(L.total || '').trim().toUpperCase(), usage: u,
       actif: String(L.actif || '').toUpperCase() === 'NON' ? 'NON' : 'OUI'
