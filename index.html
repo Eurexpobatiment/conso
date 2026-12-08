@@ -1490,7 +1490,7 @@ function vsaDate(v){
   return '';
 }
 function vsaNum(v){if(typeof v==='number')return isFinite(v)?v:null;var s=String(v==null?'':v).trim().replace(/\s/g,'');if(s==='')return null;
-  if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))s=s.replace(/\./g,'');s=s.replace(',','.');var n=Number(s);return isFinite(n)?n:null}
+  if(s.indexOf(',')>=0&&s.indexOf('.')>=0)s=s.replace(/\./g,'');s=s.replace(',','.');var n=Number(s);return isFinite(n)?n:null}
 function vsaAddJ(d,n){var t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
 /** Lignes du fichier → { e1:{jour:MWh}, e2, gb, gs } (dates de VSA, avant décalage du gaz) */
 function vsaLire(rows){
@@ -1520,14 +1520,25 @@ function vsaLire(rows){
   });
   return {v:out,u:info};
 }
+/** CSV (séparateur ; , ou tabulation, guillemets) → lignes de cellules texte */
+function vsaCsv(t){
+  t=String(t||'').replace(/^\ufeff/,'');var l1=t.split(/\r?\n/)[0]||'',sep=[';','\t',','].sort(function(a,b){return l1.split(b).length-l1.split(a).length})[0];
+  var rows=[],row=[],cur='',q=false;
+  for(var i=0;i<t.length;i++){var c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c;continue}
+    if(c==='"')q=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=c}
+  if(cur!==''||row.length){row.push(cur);rows.push(row)}
+  return rows;
+}
 function vsaAnalyser(){
   var f=($('vsaFile').files||[])[0];
   if(!f){toast('Choisir d\'abord un export VSA (.xlsx ou .csv)',1);return}
   $('vsaBtn').disabled=true;$('vsaRes').innerHTML='<div class="small muted">Lecture…</div>';
-  ebXlsx().then(function(){return f.arrayBuffer()}).then(function(buf){
-    var wb=XLSX.read(buf,{cellDates:true,raw:false,codepage:65001});
-    var ws=wb.Sheets[wb.SheetNames[0]];
-    var rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+  var csv=/\.(csv|txt)$/i.test(f.name);
+  (csv?f.text().then(function(t){return {t:t}}):ebXlsx().then(function(){return f.arrayBuffer()}).then(function(buf){return {b:buf}})).then(function(src){
+    var rows;
+    if(src.t!=null)rows=vsaCsv(src.t);
+    else{var wb=XLSX.read(src.b,{cellDates:true});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
     var L=vsaLire(rows),V=L.v;
     if(!V.e1&&!V.e2&&!V.gb&&!V.gs)throw new Error('Fichier sans données exploitables.');
     var site={};((CONSO_FB.D.srv&&CONSO_FB.D.srv.site)||[]).forEach(function(r){site[r.d]=r});
