@@ -1571,7 +1571,7 @@ function vsaAnalyser(){
     var td=function(a,b,ch){return '<td class="num">'+(ch?'<span class="muted">'+fmt(a,2)+'</span> → <b>'+(b==null?'en attente':fmt(b,2))+'</b>':fmt(b,2))+'</td>'};
     $('vsaRes').innerHTML='<div class="small muted">'+esc(u)+' '+esc(rest)+'</div><div class="tablewrap" style="max-height:340px;margin-top:6px"><table><thead><tr><th>Jour</th><th class="num">Élec site (MWh)</th><th class="num">Gaz site (MWh)</th></tr></thead><tbody>'+
       lignes.map(function(l){return '<tr><td>'+dfr(l.d)+'</td>'+td(l.avE,l.apE,l.chE)+td(l.avG,l.apG,l.chG||l.att)+'</tr>'}).join('')+
-      '</tbody></table></div><div class="row" style="margin-top:8px"><span class="small muted">'+n+' jour(s) à enregistrer.</span><span class="spacer"></span><button class="btn primary" id="vsaOk">Enregistrer</button></div>';
+      '</tbody></table></div><div class="row" style="margin-top:8px"><span class="small muted">'+n+' jour(s) à enregistrer'+(function(){var k=lignes.filter(function(l){return !l.chE&&!l.chG&&!l.att}).length;return k?', dont '+k+' où seul le détail par compteur (chaudières / bureaux) change':''})()+'.</span><span class="spacer"></span><button class="btn primary" id="vsaOk">Enregistrer</button></div>';
     $('vsaOk').onclick=vsaEnregistrer;
   }).catch(function(e){$('vsaRes').innerHTML='<div class="banner warn">'+esc(errMsg(e))+'</div>'}).then(function(){$('vsaBtn').disabled=false});
 }
