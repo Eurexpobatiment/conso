@@ -214,7 +214,7 @@
     var mw = function (v, d) { return isNum(v) ? fmt(v, d == null ? (Math.abs(v) >= 100 ? 0 : 1) : d) + ' MWh' : '—'; };
     var fourch = isNum(R.ecm) && R.ecm > 0 ? '<div class="small muted">fourchette habituelle ± ' + Math.round(R.ecm * 100) + ' % : ' + fmt(R.prev * (1 - R.ecm), 0) + ' à ' + fmt(R.prev * (1 + R.ecm), 0) + ' MWh</div>' : '';
     h += '<div class="kpis">' +
-      kpi(mw(R.prev), 'Élec CVC + gaz prévus' + fourch) +
+      kpi(mw(R.prev), 'Total CVC + gaz prévu' + fourch) +
       kpi(mw(R.total), 'Énergie totale estimée (élec halls + gaz' + (R.montJ ? ' + montage' : '') + ')') +
       kpi(isNum(R.co2) ? fmt(R.co2, R.co2 >= 10 ? 1 : 2) + ' t' : '—', 'CO₂e de l\'énergie') +
       kpi(fmt(R.prev * 1000 / R.S / R.n, 3), 'kWh / m² / jour (CVC + gaz)') +
@@ -226,18 +226,23 @@
       ['Mode', tag],
       ['T extérieure moyenne', isNum(R.tMoy) ? fmt(R.tMoy, 1) + ' °C' : '—'],
       ['DJU (base ' + fmt(P.baseDJU, 0) + ' °C)', fmt(R.djuJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djuJ, 2) + ' / jour</span>'],
-      ['DJF (consigne ' + fmt(R.seuil, 1) + ' °C)', fmt(R.djfJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djfJ, 2) + ' / jour</span>'],
-      ['Socle', mw(R.tot.socle)], ['Chauffage', mw(R.tot.ch)], ['Rafraîchissement', mw(R.tot.clim)],
-      ['dont gaz de chauffage', mw(R.gaz) + (R.fracGaz < 1 && R.fracGaz > 0 ? ' <span class="muted" style="font-weight:400">(halls 4.2 / 4.3 à l\'électricité)</span>' : R.fracGaz === 0 ? ' <span class="muted" style="font-weight:400">(halls 4.2 / 4.3 : électricité)</span>' : '')],
-      ['dont élec CVC', mw(R.elecCvc)],
-      ['Autres usages élec (FM, éclairage…)', mw(R.autres)],
-      ['Élec des halls', mw(R.elecCvc + (isNum(R.autres) ? R.autres : 0))]
+      ['DJF (consigne ' + fmt(R.seuil, 1) + ' °C)', fmt(R.djfJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djfJ, 2) + ' / jour</span>']
     ];
-    if (R.montJ) L.push(['Montage / démontage (' + fmt(R.montJ, 0) + ' j, élec hors CVC)', mw(R.montElec)]);
+    var mu = function (t) { return ' <span class="muted" style="font-weight:400">' + t + '</span>'; };
+    var totCvc = ['= Total CVC + gaz', '<b>' + mw(R.prev) + '</b>'];
+    // même total, découpé de deux façons : par poste (à quoi sert l'énergie) et par énergie (gaz ou électricité)
+    var Poste = [['Socle' + mu('ventilation, pompes, auxiliaires'), mw(R.tot.socle)], ['Chauffage', mw(R.tot.ch)], ['Rafraîchissement', mw(R.tot.clim)], totCvc];
+    var Energie = [['Gaz' + mu('chaudières et rooftops du hall 7'), mw(R.gaz) + (R.fracGaz === 0 ? mu('halls 4.2 / 4.3 chauffés à l\'électricité') : R.fracGaz < 1 ? mu('sauf halls 4.2 / 4.3, chauffés à l\'électricité') : '')],
+      ['Électricité CVC' + mu('socle + chauffage et rafraîchissement électriques'), mw(R.elecCvc)], totCvc];
+    var Elec = [['Électricité CVC', mw(R.elecCvc)], ['Autres usages élec' + mu('force motrice, éclairage, autres'), mw(R.autres)],
+      ['= Électricité des halls', '<b>' + mw(R.elecCvc + (isNum(R.autres) ? R.autres : 0)) + '</b>']];
+    if (R.montJ) Elec.push(['Montage / démontage' + mu(fmt(R.montJ, 0) + ' j, élec hors CVC'), mw(R.montElec)]);
+    var bloc = function (titre, l) { return '<h3 style="margin:14px 0 6px;font-size:14px">' + titre + '</h3><div class="res">' + l.map(function (r) { return '<div><div class="l">' + r[0] + '</div><div class="v">' + r[1] + '</div></div>'; }).join('') + '</div>'; };
     h += '<div class="card"><h2>Résultat</h2><div class="res">' + L.map(function (r) { return '<div><div class="l">' + r[0] + '</div><div class="v">' + r[1] + '</div></div>'; }).join('') + '</div>' +
+      bloc('CVC + gaz par poste', Poste) + bloc('CVC + gaz par énergie', Energie) + bloc('Électricité des halls', Elec) +
       '<div class="small muted" style="margin-top:10px">Météo : ' + esc(R.W.src) + '. Modèle ' + (R.Mo.source === 'AUTO' ? 'calé sur ' + (R.Mo.n || '?') + ' salons mesurés' : 'saisi dans les Réglages') +
       ' : ' + fmt(R.Mo.a || 0, 3) + ' kWh/m²/j + ' + fmt(R.Mo.b || 0, 4) + ' × DJU + ' + fmt(R.Mo.c || 0, 4) + ' × DJF. ' +
-      'Part gaz du chauffage : ' + Math.round(Bs.partGaz * 100) + ' %' + (Bs.nGaz ? ' (' + Bs.nGaz + ' salons d\'hiver)' : ' (valeur par défaut)') + '. ' +
+      'Le gaz couvre ' + Math.round(Bs.partGaz * 100) + ' % du chauffage' + (Bs.nGaz ? ' (' + Bs.nGaz + ' salons d\'hiver)' : ' (valeur par défaut)') + '. ' +
       (isNum(Bs.autresJ) ? 'Autres usages élec : ' + fmt(Bs.autresJ, 3) + ' kWh/m²/j (médiane de ' + Bs.nAutres + ' salons). ' : '') +
       'Le gaz des cuisines et des bureaux n\'est pas compté.</div></div>';
     // graphique jour par jour
