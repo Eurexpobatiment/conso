@@ -35,7 +35,13 @@
       var o = s.ind; if (o.categorie !== 'HIVER' || s.sansGaz || !o.prevDetail || !(o.prevDetail.chauffage > 0)) return;
       gz += o.gazChauffage || 0; ch += o.prevDetail.chauffage; nG++;
     });
+    var ratioCat = {};
+    ['ETE', 'MI'].forEach(function (c) {
+      var v = mes.filter(function (s) { return s.ind.categorie === c; }).map(function (s) { return s.ind.cvcGaz * 1000 / s.ind.surfaceLouee / s.ind.jours; }).sort(function (a, b) { return a - b; });
+      ratioCat[c] = { r: v.length ? med(v) : '', n: v.length };
+    });
     SIM.base = {
+      ratioCat: ratioCat,
       X: X, P: P, parAn: parAn, annees: annees, mesures: mes,
       autresJ: autres.length ? med(autres) : '', nAutres: autres.length,
       partGaz: ch > 0 ? Math.max(0, Math.min(1, gz / ch)) : 0.8, nGaz: nG
@@ -188,7 +194,25 @@
       j.socle = (Mo.a || 0) * k; j.ch = avecCh ? (Mo.b || 0) * j.dju * k : 0; j.clim = avecClim ? (Mo.c || 0) * j.djf * k : 0;
       j.tot = j.socle + j.ch + j.clim; tot.socle += j.socle; tot.ch += j.ch; tot.clim += j.clim;
     });
-    var prev = tot.socle + tot.ch + tot.clim;
+    var prevModele = tot.socle + tot.ch + tot.clim, prev = prevModele, meth = { type: 'modele' };
+    // été et mi-saison : la clim dépend surtout du salon (apports internes, consigne), pas des DJF ; le modèle se trompe.
+    // On part de la conso mesurée par m² et par jour : édition précédente (même mode), sinon médiane des salons mesurés du même mode.
+    var C0 = listeComp({ f: f, S: S, cat: cat });
+    if (cat !== 'HIVER') {
+      var ed = C0.ed && C0.ed.ind.categorie === cat ? C0.ed : null, rat = '', med0 = Bs.ratioCat[cat];
+      if (ed) { rat = ed.ind.cvcGaz * 1000 / ed.ind.surfaceLouee / ed.ind.jours; meth = { type: 'edition', ed: ed, r: rat }; }
+      else if (med0 && isNum(med0.r)) { rat = med0.r; meth = { type: 'mediane', r: rat, n: med0.n }; }
+      if (isNum(rat)) {
+        prev = rat * S * n / 1000;
+        // répartition par jour : comme le modèle (jours plus chauds = un peu plus), total = estimation mesurée
+        var poids = W.jours.map(function (j) { return j.tot > 0 ? j.tot : 0; }), sp = poids.reduce(function (a, b) { return a + b; }, 0);
+        tot = { socle: 0, ch: 0, clim: 0 };
+        W.jours.forEach(function (j, i) {
+          var t = sp > 0 ? prev * poids[i] / sp : prev / n, so = cat === 'ETE' ? Math.min(j.socle, t) : t;
+          j.socle = so; j.ch = 0; j.clim = t - so; j.tot = t; tot.socle += so; tot.clim += t - so;
+        });
+      }
+    }
     // part de gaz : chauffage des halls hors 4.2 / 4.3 (chauffés à l'électricité)
     var hs = f.halls, surfH = surfHalls(), surfGaz = 0;
     B.halls.forEach(function (h) { if (SIM.halls[h.hall] && !/(^|\D)4\.[23](\D|$)/.test(h.hall)) surfGaz += h.surface || 0; });
@@ -200,11 +224,11 @@
     var montElec = montJ && isNum(Bs.autresJ) ? Bs.autresJ * S * montJ / 1000 : 0;   // montage / démontage : halls non chauffés, élec hors CVC
     var total = elecHalls + gaz + montElec;
     var co2 = (elecHalls + montElec) * P.carboneElec + gaz * P.carboneGaz;   // MWh × kg/kWh = t
-    var ecm = Mo.ecartMedian;
+    var ecm = meth.type === 'modele' ? Mo.ecartMedian : '';
     var cout = (isNum(f.prixE) ? (elecHalls + montElec) * f.prixE : 0) + (isNum(f.prixG) ? gaz * f.prixG : 0);
-    var R = { avecCh: avecCh, avecClim: avecClim, f: f, S: S, n: n, W: W, djuJ: djuJ, djfJ: djfJ, tMoy: nT ? sT / nT : '', saison: saison, cat: cat, tot: tot, prev: prev, gaz: gaz, elecCvc: elecCvc,
+    var R = { prevModele: prevModele, meth: meth, avecCh: avecCh, avecClim: avecClim, f: f, S: S, n: n, W: W, djuJ: djuJ, djfJ: djfJ, tMoy: nT ? sT / nT : '', saison: saison, cat: cat, tot: tot, prev: prev, gaz: gaz, elecCvc: elecCvc,
       autres: autres, total: total, co2: co2, ecm: ecm, montJ: montJ, montElec: montElec, cout: cout, Mo: Mo, seuil: seuil, fracGaz: fracGaz };
-    R.comp = listeComp(R);
+    R.comp = C0;
     R.edCorr = R.comp.ed ? corrige(R.comp.ed, R) : '';
     SIM.R = R;
     afficher(R);
@@ -216,8 +240,8 @@
     var mw = function (v, d) { return isNum(v) ? fmt(v, d == null ? (Math.abs(v) >= 100 ? 0 : 1) : d) + ' MWh' : '—'; };
     var fourch = isNum(R.ecm) && R.ecm > 0 ? '<div class="small muted">fourchette habituelle ± ' + Math.round(R.ecm * 100) + ' % : ' + fmt(R.prev * (1 - R.ecm), 0) + ' à ' + fmt(R.prev * (1 + R.ecm), 0) + ' MWh</div>' : '';
     h += '<div class="kpis">' +
-      kpi(mw(R.prev), 'Total CVC + gaz prévu' + fourch) +
-      (isNum(R.edCorr) ? kpi(mw(R.edCorr), 'D\'après l\'édition précédente (' + esc(R.comp.ed.salon) + ', ' + dfr(R.comp.ed.debut) + '), corrigé de la météo') : '') +
+      kpi(mw(R.prev), 'Total CVC + gaz prévu' + (R.meth.type === 'edition' ? ' <div class="small muted">d\'après ' + esc(R.meth.ed.salon) + ' (' + dfr(R.meth.ed.debut) + ') : ' + fmt(R.meth.r, 3) + ' kWh/m²/j mesurés</div>' : R.meth.type === 'mediane' ? ' <div class="small muted">médiane de ' + R.meth.n + ' salons mesurés : ' + fmt(R.meth.r, 3) + ' kWh/m²/j</div>' : fourch)) +
+      (isNum(R.edCorr) && R.meth.type === 'modele' ? kpi(mw(R.edCorr), 'D\'après l\'édition précédente (' + esc(R.comp.ed.salon) + ', ' + dfr(R.comp.ed.debut) + '), corrigé de la météo') : '') +
       kpi(mw(R.total), 'Énergie totale estimée (élec halls + gaz' + (R.montJ ? ' + montage' : '') + ')') +
       kpi(isNum(R.co2) ? fmt(R.co2, R.co2 >= 10 ? 1 : 2) + ' t' : '—', 'CO₂e de l\'énergie') +
       kpi(fmt(R.prev * 1000 / R.S / R.n, 3), 'kWh / m² / jour (CVC + gaz)') +
@@ -229,7 +253,10 @@
       ['Mode', tag],
       ['T extérieure moyenne', isNum(R.tMoy) ? fmt(R.tMoy, 1) + ' °C' : '—'],
       ['DJU (base ' + fmt(P.baseDJU, 0) + ' °C)', fmt(R.djuJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djuJ, 2) + ' / jour</span>'],
-      ['DJF (consigne ' + fmt(R.seuil, 1) + ' °C)', fmt(R.djfJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djfJ, 2) + ' / jour</span>']
+      ['DJF (consigne ' + fmt(R.seuil, 1) + ' °C)', fmt(R.djfJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djfJ, 2) + ' / jour</span>'],
+      ['Estimation', R.meth.type === 'modele' ? 'Modèle de prévision <span class="muted" style="font-weight:400">(hiver : socle + chauffage × DJU)</span>'
+        : (R.meth.type === 'edition' ? 'Édition précédente mesurée' : 'Médiane des salons mesurés du même mode') + ' <span class="muted" style="font-weight:400">(' + fmt(R.meth.r, 3) + ' kWh/m²/j × surface × jours ; l\'été la conso dépend surtout du salon, pas de la météo)</span>'],
+      ['Modèle de prévision' + (R.meth.type === 'modele' ? '' : ' <span class="muted" style="font-weight:400">(pour comparer)</span>'), mw(R.prevModele)]
     ];
     var mu = function (t) { return ' <span class="muted" style="font-weight:400">' + t + '</span>'; };
     var totCvc = ['= Total CVC + gaz', '<b>' + mw(R.prev) + '</b>'];
@@ -254,7 +281,7 @@
       R.W.jours.map(function (j) { return '<tr><td style="text-align:left">' + jourTxt(j.d) + '</td><td>' + (isNum(j.t) ? fmt(j.t, 1) : '—') + '</td><td>' + fmt(j.dju, 1) + '</td><td>' + fmt(j.djf, 1) + '</td><td>' + fmt(j.socle, 1) + '</td><td>' + fmt(j.ch, 1) + '</td><td>' + fmt(j.clim, 1) + '</td><td><b>' + fmt(j.tot, 1) + '</b></td></tr>'; }).join('') +
       '</tbody></table></div></details></div>';
     // comparaison des scénarios météo
-    h += '<div class="card"><h2>Selon la météo</h2><div class="small muted" style="margin-bottom:6px">Mêmes halls, mêmes dates, même mode : seule la météo change.</div><div class="tablewrap" id="simScen"></div></div>';
+    h += '<div class="card"><h2>Selon la météo</h2><div class="small muted" style="margin-bottom:6px">Mêmes halls, mêmes dates, même mode : seule la météo change. En été et en mi-saison, l\'estimation part de la conso mesurée et ne dépend pas de la météo ; la colonne Modèle montre l\'effet des DJF.</div><div class="tablewrap" id="simScen"></div></div>';
     // salons comparables
     h += '<div class="card"><h2>Salons mesurés comparables</h2><div class="small muted" style="margin-bottom:6px">Même mode, dates et surface proches. « Ramené m² × jours » : leur conso par m² et par jour × la surface et les jours simulés, sans tenir compte de la météo. « Corrigé de la météo » : leur conso réelle × prévision de la simulation ÷ prévision du modèle pour ce salon (sa météo, sa consigne, sa surface, ses jours) : bouge avec le scénario météo.</div><div class="tablewrap" id="simComp"></div></div>';
     $('simRes').innerHTML = h;
@@ -296,11 +323,12 @@
       var W = meteoScenario(Object.assign({}, f, { meteo: s[0] }), J, P, R.seuil); if (W.err) return '';
       if (W.jours.some(function (j) { return j.manque; })) return '';
       var dju = 0, djf = 0, st = 0; W.jours.forEach(function (j) { dju += j.dju; djf += j.djf; st += j.t; });
-      var v = R.Mo.a * k * J.length + (avecCh ? R.Mo.b * dju * k : 0) + (avecClim ? R.Mo.c * djf * k : 0);
+      var vm = R.Mo.a * k * J.length + (avecCh ? R.Mo.b * dju * k : 0) + (avecClim ? R.Mo.c * djf * k : 0);
+      var v = R.meth.type === 'modele' ? vm : R.prev;   // été / mi-saison : estimation mesurée, indépendante de la météo
       var lib = s[1] + (W.annee && s[0].indexOf('an:') !== 0 ? ' (' + W.annee + ')' : '');
-      return '<tr' + (s[0] === f.meteo ? ' style="font-weight:650"' : '') + '><td style="text-align:left">' + esc(lib) + '</td><td>' + fmt(st / J.length, 1) + '</td><td>' + fmt(dju, 0) + '</td><td>' + fmt(djf, 0) + '</td><td>' + fmt(v, v >= 100 ? 0 : 1) + '</td><td>' + (R.prev > 0 ? pct(v / R.prev - 1) : '—') + '</td></tr>';
+      return '<tr' + (s[0] === f.meteo ? ' style="font-weight:650"' : '') + '><td style="text-align:left">' + esc(lib) + '</td><td>' + fmt(st / J.length, 1) + '</td><td>' + fmt(dju, 0) + '</td><td>' + fmt(djf, 0) + '</td><td>' + fmt(v, v >= 100 ? 0 : 1) + '</td><td>' + (R.prev > 0 ? pct(v / R.prev - 1) : '—') + '</td>' + (R.meth.type === 'modele' ? '' : '<td>' + fmt(vm, vm >= 100 ? 0 : 1) + '</td>') + '</tr>';
     }).join('');
-    $('simScen').innerHTML = rows ? '<table><thead><tr><th style="text-align:left">Météo</th><th>T moy. °C</th><th>DJU</th><th>DJF</th><th>CVC + gaz (MWh)</th><th>vs simulation</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty">Pas de météo complète sur ces dates.</div>';
+    $('simScen').innerHTML = rows ? '<table><thead><tr><th style="text-align:left">Météo</th><th>T moy. °C</th><th>DJU</th><th>DJF</th><th>CVC + gaz (MWh)</th><th>vs simulation</th>' + (R.meth.type === 'modele' ? '' : '<th>Modèle (MWh)</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="empty">Pas de météo complète sur ces dates.</div>';
   }
 
   /** Salons mesurés comparables (même mode, dates et surface proches) et édition précédente (d'après le nom) */
@@ -322,7 +350,7 @@
     var o = s.ind, d = o.prevDetail;
     if (!d || !(o.cvcGaz > 0)) return '';
     var pc = d.socle + (R.avecCh ? d.chauffage : 0) + (R.avecClim ? d.clim : 0);
-    return pc > 0 && R.prev > 0 ? o.cvcGaz * R.prev / pc : '';
+    return pc > 0 && R.prevModele > 0 ? o.cvcGaz * R.prevModele / pc : '';
   }
   function comparables(R) {
     var C = R.comp || listeComp(R), l = C.l, ed = C.ed;
