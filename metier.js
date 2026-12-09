@@ -944,15 +944,16 @@
     P.modeleAuto = calerModele_(tous, P);
     P.modele = (P.prevMode === 'AUTO' && P.modeleAuto.ok) ? P.modeleAuto : modeleManuel_(P);
     tous.forEach(function (s) { appliquerPrev_(s.ind, P.modele); });
-    prevEteMi_(tous);
+    prevEteMi_(tous, P.modele);
     X.tous = tous;
     return X;
   }
-  /* ---------- prévision des salons non chauffés (été : rafraîchissement ; mi-saison : freecooling ou sans prestation) ----------
-   * La clim dépend surtout du salon (apports internes, consigne), pas des DJF, et un salon non chauffé n'a pas de chauffage :
-   * prévision = conso mesurée par m² et par jour de l'édition précédente (si elle n'était pas chauffée),
-   * sinon médiane des autres salons mesurés du même mode, × surface × jours. Le modèle reste dans o.prevModele. */
-  function prevEteMi_(tous) {
+  /* ---------- prévision des salons non chauffés ----------
+   * Été (rafraîchissement) : la clim dépend surtout du salon (apports internes, consigne), pas des DJF :
+   *   conso mesurée par m² et par jour de l'édition précédente (si elle n'était pas chauffée), sinon médiane des autres salons en clim, × surface × jours.
+   * Mi-saison (freecooling ou sans prestation) : modèle sans chauffage, socle seul.
+   * Le modèle complet reste dans o.prevModele. */
+  function prevEteMi_(tous, Mo) {
     var auj = aujourdhui();
     var mes = tous.filter(function (s) {
       var o = s.ind; return o && s.fin && s.fin < auj && o.jours > 0 && o.surfaceLouee > 0 && o.cvcGaz > 0 && !o.lignesIncompletes && (s.fige === 'OUI' || o.lignesSaisies);
@@ -962,6 +963,14 @@
       var o = s.ind; if (!o) return;
       o.prevModele = o.prevision; o.prevModeleDetail = o.prevDetail; o.prevSource = null;
       if ((o.categorie !== 'ETE' && o.categorie !== 'MI') || !(o.surfaceLouee > 0) || !(o.jours > 0)) return;
+      // mi-saison (freecooling ou sans prestation) : modèle sans chauffage ni rafraîchissement, socle seul
+      if (o.categorie === 'MI') {
+        if (!(Mo && Mo.a > 0)) return;
+        var so = Mo.a * o.surfaceLouee * o.jours / 1000;
+        o.prevDetail = { socle: so, chauffage: 0, clim: 0 }; o.prevision = so;
+        o.ecart = o.cvcGaz > 0 ? o.cvcGaz / so - 1 : '';
+        return;
+      }
       var ed = editionPrecedente(s, mes), r = '', src = null;
       if (ed && ed.ind.categorie && ed.ind.categorie !== 'HIVER') { r = ratio(ed); src = { type: 'edition', salon: ed.salon, debut: ed.debut, r: r }; }
       else {

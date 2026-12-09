@@ -204,7 +204,7 @@
     // été et mi-saison : la clim dépend surtout du salon (apports internes, consigne), pas des DJF ; le modèle se trompe.
     // On part de la conso mesurée par m² et par jour : édition précédente (si elle n'était pas chauffée), sinon médiane des salons mesurés du même mode.
     var C0 = listeComp({ f: f, S: S, cat: cat });
-    if (cat !== 'HIVER') {
+    if (cat === 'ETE') {   // mi-saison : modèle, socle seul (pas de chauffage ni de rafraîchissement)
       var ed = C0.ed && C0.ed.ind.categorie && C0.ed.ind.categorie !== 'HIVER' ? C0.ed : null, rat = '', med0 = Bs.ratioCat[cat];
       if (ed) { rat = ed.ind.cvcGaz * 1000 / ed.ind.surfaceLouee / ed.ind.jours; meth = { type: 'edition', ed: ed, r: rat }; }
       else if (med0 && isNum(med0.r)) { rat = med0.r; meth = { type: 'mediane', r: rat, n: med0.n }; }
@@ -268,7 +268,7 @@
       ['DJU (base ' + fmt(P.baseDJU, 0) + ' °C)', fmt(R.djuJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djuJ, 2) + ' / jour</span>'],
       ['DJF (consigne ' + fmt(R.seuil, 1) + ' °C)', fmt(R.djfJ * R.n, 1) + ' <span class="muted" style="font-weight:400">· ' + fmt(R.djfJ, 2) + ' / jour</span>'],
       ['Estimation', R.meth.type === 'modele' ? 'Modèle de prévision <span class="muted" style="font-weight:400">(hiver : socle + chauffage × DJU)</span>'
-        : (R.meth.type === 'edition' ? 'Édition précédente mesurée' : 'Médiane des salons mesurés du même mode') + ' <span class="muted" style="font-weight:400">(' + fmt(R.meth.r, 3) + ' kWh/m²/j × surface × jours ; l\'été la conso dépend surtout du salon, pas de la météo)</span>'],
+        : (R.meth.type === 'edition' ? 'Édition précédente mesurée' : 'Médiane des salons mesurés du même mode') + ' <span class="muted" style="font-weight:400">(' + fmt(R.meth.r, 3) + ' kWh/m²/j × surface × jours ; en clim la conso dépend surtout du salon, pas de la météo)</span>'],
       ['Modèle de prévision' + (R.meth.type === 'modele' ? '' : ' <span class="muted" style="font-weight:400">(pour comparer)</span>'), mw(R.prevModele)]
     ];
     var mu = function (t) { return ' <span class="muted" style="font-weight:400">' + t + '</span>'; };
@@ -296,7 +296,7 @@
       R.W.jours.map(function (j) { return '<tr><td style="text-align:left">' + jourTxt(j.d) + '</td><td>' + (isNum(j.t) ? fmt(j.t, 1) : '—') + '</td><td>' + fmt(j.dju, 1) + '</td><td>' + fmt(j.djf, 1) + '</td><td>' + fmt(j.socle, 1) + '</td><td>' + fmt(j.ch, 1) + '</td><td>' + fmt(j.clim, 1) + '</td><td><b>' + fmt(j.tot, 1) + '</b></td></tr>'; }).join('') +
       '</tbody></table></div></details></div>';
     // comparaison des scénarios météo
-    h += '<div class="card"><h2>Selon la météo</h2><div class="small muted" style="margin-bottom:6px">Mêmes halls, mêmes dates, même mode : seule la météo change. En été et en mi-saison, l\'estimation part de la conso mesurée et ne dépend pas de la météo ; la colonne Modèle montre l\'effet des DJF.</div><div class="tablewrap" id="simScen"></div></div>';
+    h += '<div class="card"><h2>Selon la météo</h2><div class="small muted" style="margin-bottom:6px">Mêmes halls, mêmes dates, même mode : seule la météo change. En clim, l\'estimation part de la conso mesurée et ne dépend pas de la météo ; la colonne Modèle montre l\'effet des DJF.</div><div class="tablewrap" id="simScen"></div></div>';
     // salons comparables
     h += '<div class="card"><h2>Salons mesurés comparables</h2><div class="small muted" style="margin-bottom:6px">Même mode, dates et surface proches. « Ramené m² × jours » : leur conso par m² et par jour × la surface et les jours simulés, sans tenir compte de la météo. « Corrigé de la météo » : leur conso réelle × prévision de la simulation ÷ prévision du modèle pour ce salon (sa météo, sa consigne, sa surface, ses jours) : bouge avec le scénario météo.</div><div class="tablewrap" id="simComp"></div></div>';
     $('simRes').innerHTML = h;
