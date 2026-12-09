@@ -300,16 +300,16 @@ body.ro #pSalon .form .cap{display:none}
         <div class="wide"><label class="f">Nom (pour retrouver l'édition précédente)</label><input id="simNom" placeholder="ex. Sirha 2027"></div>
         <div><label class="f">Début d'exploitation</label><input type="date" id="simDebut"></div>
         <div><label class="f">Fin d'exploitation</label><input type="date" id="simFin"></div>
-        <div><label class="f">Mode de chauffage</label><select id="simMode"><option value="">Auto (d'après la météo)</option><option value="HIVER">Chauffage</option><option value="ETE">Rafraîchissement</option><option value="MI">Freecooling ou sans prestation</option></select></div>
-        <div><label class="f">Consigne de rafraîchissement (°C)</label><input inputmode="decimal" id="simCons" placeholder="réglages"></div>
+        <div><label class="f">Mode de chauffage</label><select id="simMode"><option value="">Auto (météo)</option><option value="HIVER">Chauffage</option><option value="ETE">Rafraîchissement</option><option value="MI">Freecooling ou sans prestation</option></select></div>
+        <div><label class="f">Consigne rafraîch. (°C)</label><input inputmode="decimal" id="simCons" placeholder="réglages"></div>
         <div class="wide"><label class="f">Météo</label><select id="simMeteo"></select></div>
         <div id="simTBox"><label class="f">T extérieure moyenne (°C)</label><input inputmode="decimal" id="simT"></div>
         <div id="simDJUBox"><label class="f">DJU par jour</label><input inputmode="decimal" id="simDJU"></div>
         <div id="simDJFBox"><label class="f">DJF par jour</label><input inputmode="decimal" id="simDJF"></div>
         <div><label class="f">Surface (m²) <a href="#" id="simSurfAuto" class="small" onclick="return false" title="Reprendre la surface des halls cochés">↺ halls</a></label><input inputmode="decimal" id="simSurf" placeholder="halls cochés"></div>
-        <div><label class="f">Jours de montage + démontage</label><input inputmode="decimal" id="simMont" placeholder="0"></div>
-        <div><label class="f">Prix élec (€/MWh, facultatif)</label><input inputmode="decimal" id="simPrixE"></div>
-        <div><label class="f">Prix gaz (€/MWh, facultatif)</label><input inputmode="decimal" id="simPrixG"></div>
+        <div><label class="f">Montage + démontage (j)</label><input inputmode="decimal" id="simMont" placeholder="0"></div>
+        <div><label class="f">Prix élec (€/MWh)</label><input inputmode="decimal" id="simPrixE"></div>
+        <div><label class="f">Prix gaz (€/MWh)</label><input inputmode="decimal" id="simPrixG"></div>
         <div class="wide"><label class="f">Halls utilisés <span class="muted" id="simHallsTot"></span></label><div class="chips" id="simHalls"></div><div class="plan" id="simPlan"></div></div>
       </div>
     </div>
