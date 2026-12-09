@@ -432,7 +432,8 @@
     var gazCh = n0_(o.gazChauffage), gazCu = n0_(o.gazCuisine);
     if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (électricité CVC + gaz) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gazCh > 0 ? ' dont ' + pc_(gazCh / o.cvcGaz) + ' de gaz' : '') +
       (isN_(o.kwhM2JourCvc) ? ', soit ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour' : '') + '.');
-    if (gazCu > 0) C.conso.push('Gaz cuisines, eau chaude et locaux (' + fr_(gazCu) + ' MWh) exclu du CVC.');
+    if (isN_(o.gazChaudSite) && gazSite > 0) C.conso.push('Gaz du parc sur la période : <b>' + fr_(gazSite) + ' MWh</b>, dont ' + fr_(o.gazChaudSite) + ' MWh pour la chaufferie / hall 7 et ' + fr_(Math.max(0, gazSite - o.gazChaudSite)) + ' MWh pour les cuisines, ateliers et bureaux.');
+    if (gazCu > 0) C.conso.push('Part du salon hors chauffage (cuisines, ateliers, bureaux) : ' + fr_(gazCu) + ' MWh, exclue du CVC.');
     // ---- Performance
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
     if (CAT) {
@@ -703,9 +704,12 @@
       [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
       [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
-      [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' des ' + fr_(s.gazSite) + ' MWh du site)' : 'Gaz (GRDF)'],
+      [u_(s.gaz, 1, 'MWh'), isN_(s.gazPart) ? 'Gaz · part du salon (' + pc_(s.gazPart) + ' du site)' : 'Gaz · part du salon'],
+      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (GRDF, tout le site sur les jours du salon)'],
+      [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (chaudières + rooftops, tout le site)'],
+      [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (tout le site)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
-      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazCuisine) > 0 ? 'Électricité pour le CVC + gaz de chauffage (hors ' + fr_(o.gazCuisine) + ' MWh du compteur cuisines / locaux)' : 'Électricité pour le CVC + gaz'],
+      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazChauffage) > 0 ? 'Électricité pour le CVC + gaz de chauffage du salon' : 'Électricité pour le CVC + gaz'],
       (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', libR_(c.lib) + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1)] : ['n.s.', 'Indicateur de performance']; })(),
       [pc_(o.ecart, true), 'Écart / prévision'],
       [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
