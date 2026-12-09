@@ -481,7 +481,9 @@
       if (dP.socle) base.push('fonctionnement de base ' + fr_(dP.socle) + ' MWh');
       if (dP.chauffage) base.push('chauffage ' + fr_(dP.chauffage) + ' MWh');
       if (dP.clim) base.push('rafraîchissement ' + fr_(dP.clim) + ' MWh');
-      C.perf.push('Par rapport à la prévision (' + fr_(o.prevision) + ' MWh' + (base.length > 1 ? ' : ' + base.join(' + ') : '') + ', d\'après la météo de la période' + (Mo.source === 'AUTO' ? ' et les ' + Mo.n + ' salons déjà mesurés' : '') + ') : ' +
+      var ps = o.prevSource, srcTxt = ps ? (ps.type === 'edition' ? 'd\'après la consommation par m² et par jour de l\'édition précédente (' + h_(ps.salon) + ', ' + String(ps.debut || '').slice(0, 4) + ')' : 'd\'après la consommation par m² et par jour des ' + ps.n + ' salons comparables déjà mesurés')
+        : 'd\'après la météo de la période' + (Mo.source === 'AUTO' ? ' et les ' + Mo.n + ' salons déjà mesurés' : '');
+      C.perf.push('Par rapport à la prévision (' + fr_(o.prevision) + ' MWh' + (base.length > 1 ? ' : ' + base.join(' + ') : '') + ', ' + srcTxt + ') : ' +
         (o.ecart > 0.2 ? '<b>surconsommation de ' + pc_(o.ecart) + '</b>.' : o.ecart < -0.2 ? '<b>consommation inférieure de ' + pc_(-o.ecart) + '</b>.' : 'consommation conforme (' + pc_(o.ecart, true) + ').'));
       if (!etat) { if (o.ecart > 0.2) etat = 1; else if (o.ecart < -0.2) etat = -1; }
     }

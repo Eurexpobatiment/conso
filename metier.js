@@ -944,8 +944,34 @@
     P.modeleAuto = calerModele_(tous, P);
     P.modele = (P.prevMode === 'AUTO' && P.modeleAuto.ok) ? P.modeleAuto : modeleManuel_(P);
     tous.forEach(function (s) { appliquerPrev_(s.ind, P.modele); });
+    prevEteMi_(tous);
     X.tous = tous;
     return X;
+  }
+  /* ---------- prévision des salons non chauffés (été : rafraîchissement ; mi-saison : freecooling ou sans prestation) ----------
+   * La clim dépend surtout du salon (apports internes, consigne), pas des DJF, et un salon non chauffé n'a pas de chauffage :
+   * prévision = conso mesurée par m² et par jour de l'édition précédente (si elle n'était pas chauffée),
+   * sinon médiane des autres salons mesurés du même mode, × surface × jours. Le modèle reste dans o.prevModele. */
+  function prevEteMi_(tous) {
+    var auj = aujourdhui();
+    var mes = tous.filter(function (s) {
+      var o = s.ind; return o && s.fin && s.fin < auj && o.jours > 0 && o.surfaceLouee > 0 && o.cvcGaz > 0 && !o.lignesIncompletes && (s.fige === 'OUI' || o.lignesSaisies);
+    });
+    var ratio = function (s) { return s.ind.cvcGaz * 1000 / s.ind.surfaceLouee / s.ind.jours; };
+    tous.forEach(function (s) {
+      var o = s.ind; if (!o) return;
+      o.prevModele = o.prevision; o.prevModeleDetail = o.prevDetail; o.prevSource = null;
+      if ((o.categorie !== 'ETE' && o.categorie !== 'MI') || !(o.surfaceLouee > 0) || !(o.jours > 0)) return;
+      var ed = editionPrecedente(s, mes), r = '', src = null;
+      if (ed && ed.ind.categorie && ed.ind.categorie !== 'HIVER') { r = ratio(ed); src = { type: 'edition', salon: ed.salon, debut: ed.debut, r: r }; }
+      else {
+        var v = mes.filter(function (x) { return x !== s && x.id !== s.id && x.ind.categorie === o.categorie; }).map(ratio).sort(function (a, b) { return a - b; });
+        if (v.length >= 3) { r = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; src = { type: 'mediane', n: v.length, r: r }; }
+      }
+      if (r === '') return;
+      o.prevision = r * o.surfaceLouee * o.jours / 1000; o.prevDetail = null; o.prevSource = src;
+      o.ecart = o.prevision > 0 && o.cvcGaz > 0 ? o.cvcGaz / o.prevision - 1 : '';
+    });
   }
   /* ---------- comparaison avec l'édition précédente d'un même salon ---------- */
   var MOTS_VIDES = ['salon', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'lyon', 'eurexpo', 'en', 'au', 'a'];

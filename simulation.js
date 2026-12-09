@@ -362,7 +362,7 @@
    *  réel × prévision de la simulation / prévision du modèle pour ce salon (sa météo, sa consigne, sa surface, ses jours),
    *  avec les mêmes postes (chauffage / rafraîchissement) que la simulation. */
   function corrige(s, R) {
-    var o = s.ind, d = o.prevDetail;
+    var o = s.ind, d = o.prevModeleDetail || o.prevDetail;
     if (!d || !(o.cvcGaz > 0)) return '';
     var pc = d.socle + (R.avecCh ? d.chauffage : 0) + (R.avecClim ? d.clim : 0);
     return pc > 0 && R.prevModele > 0 ? o.cvcGaz * R.prevModele / pc : '';
