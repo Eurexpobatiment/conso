@@ -9,6 +9,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <script src="metier.js"></script>
+<script src="pv-eau.js"></script>
 <script src="donnees.js"></script>
 <script src="plan-r0.js"></script>
 <script src="rapports.js"></script>
@@ -364,7 +365,7 @@ body.ro #pSalon .form .cap{display:none}
       <div class="row" style="margin-bottom:8px"><input id="lgFiltre" placeholder="Filtrer (TGBT ou ligne)" style="flex:1;min-width:160px"><label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="lgInactives" style="width:auto"> voir les inactives</label></div>
       <div class="tablewrap" id="lgTable"></div>
       <div class="row" style="margin-top:12px"><button class="btn" id="btnAddLigne">＋ Ligne</button><span class="spacer"></span><span class="small muted" id="lgEtat"></span><label class="small" style="display:flex;align-items:center;gap:6px">Modifications valables à partir du <input type="date" id="lgDepuis" style="width:auto;padding:5px 6px" title="Vide : les modifications s'appliquent aussi aux salons passés"></label><button class="btn primary" id="btnSaveLignes">Enregistrer les lignes</button></div>
-      <div class="small muted" style="margin-top:10px">Données dans Firebase. Le Google Sheets n'en est plus qu'une copie (rapports PDF, archive) : <a id="sheetLink" target="_blank">ouvrir</a>.</div>
+      <div class="small muted" style="margin-top:10px">Données dans Firebase (projet equipe-batiment).</div>
     </div>
 <div class="card"><h2>Planning EBMS</h2>
 <p class="muted small" style="margin-top:0">Au cas où : importer ici un export Excel « Planning réservations » d'EBMS (un ou plusieurs trimestres) pour créer les salons qui manquent et mettre à jour leurs dates. En temps normal, c'est proposé dans l'appli Équipe après chaque import du Planning EBMS. Le planning de l'appli Équipe n'est pas modifié par cet import.</p>
@@ -614,7 +615,7 @@ function load(){
   return run('getBootstrap').then(function(b){
     B=b; $('loader').style.display='none';
     $('hdrYear').textContent='· '+b.params.annee;
-    $('sheetLink').href=b.sheetUrl;
+    
     renderAll();
   }).catch(function(e){$('loader').innerHTML='<div class="card" style="max-width:420px;margin:20px">Erreur de chargement :<br><b>'+esc(errMsg(e))+'</b></div>'});
 }
@@ -1653,7 +1654,7 @@ function renderReglages(){
   $('pForm').innerHTML=PFIELDS.map(function(f){return '<div><label class="f">'+f[1]+'</label><input inputmode="decimal" data-k="'+f[0]+'" value="'+v2s(p[f[2]])+'"></div>'}).join('')+
     '<div><label class="f">Station Météo-France</label><select data-k="MeteoStation"><option value="69029001"'+(p.meteoStation==='69029001'?' selected':'')+'>Lyon-Bron (69029001)</option><option value="69299001"'+(p.meteoStation==='69299001'?' selected':'')+'>Lyon-Saint-Exupéry (69299001)</option>'+
       (['69029001','69299001'].indexOf(p.meteoStation)<0?'<option selected>'+esc(p.meteoStation)+'</option>':'')+'</select></div>'+
-    '<div class="wide"><label class="f">Clé API Météo-France '+(p.meteoCleOk?'<span class="badge good">enregistrée</span>':'<span class="badge bad">absente</span>')+' — laisser vide pour ne pas la changer</label><input type="password" data-k="MeteoCle" autocomplete="off" placeholder="portail-api.meteofrance.fr › Mes API › Données climatologiques › API Key"></div>';
+    '<div class="wide small muted">Clé API Météo-France : enregistrée dans Google Cloud (Secret Manager « meteo-cle »), utilisée par la fonction Firebase conso-api.</div>';
   renderPrevReglages(p);
   renderCuisReglages(p);
   $('hForm').innerHTML=B.halls.map(hallRow).join('');
@@ -1758,37 +1759,21 @@ function loadPV(m){
   $('pvKpis').innerHTML='<div class="muted">Chargement…</div>';
   return run('pvMois',PV.mois).then(function(d){PV.data=d;if(PV.prec&&PV.prec.mois!==pvPrecM(d.mois))PV.prec=null;renderPV();pvFusionAuto();pvLoadPrec(d.mois)}).catch(function(e){$('pvKpis').innerHTML='';toast(errMsg(e),true)});
 }
-/* ---- FusionSolar (PV hall 4.3) : fonction Firebase conso-api (ancien relais Google en secours) ---- */
-var FS_URL='https://script.google.com/macros/s/AKfycbyhoHfIh_EbvBNRNSKtpwymk4KPOA7EqEl2FOnyH0zhhVwNQiBzHMtQJKcPAb_xUmNc/exec';
+/* ---- FusionSolar (PV hall 4.3) : fonction Firebase conso-api ---- */
 var FS_RECENT=6*3600*1000; // actualisation automatique au plus toutes les 6 h par mois
-function fsKey(){try{return localStorage.getItem('conso_fs_key')||''}catch(e){return ''}}
-function fsAskKey(then){
-  $('pvFsMsg').innerHTML='<div class="banner info">Clé du relais FusionSolar (RELAY_KEY, demandée une fois sur cet appareil) : '
-    +'<input type="password" id="pvFsKey" style="width:180px"> <button type="button" class="btn sm primary" id="pvFsOk">Valider</button> '
-    +'<button type="button" class="btn sm" id="pvFsNo">Annuler</button></div>';
-  $('pvFsKey').focus();
-  $('pvFsNo').onclick=function(){$('pvFsMsg').innerHTML=''};
-  $('pvFsOk').onclick=function(){var k=$('pvFsKey').value.trim();if(!k)return;try{localStorage.setItem('conso_fs_key',k)}catch(e){}$('pvFsMsg').innerHTML='';then()};
-}
-/* Fonction Firebase conso-api d'abord ; ancien relais Google (clé RELAY_KEY) seulement si elle n'est pas déployée */
 function fsAppel(mois,auto){
-  return CONSO_FB.fusionsolar(mois+'-15').then(function(d){return {ok:true,data:d}},function(e){
-    if(!e.absente)return {ok:false,erreur:e.message};
-    var k=fsKey();
-    if(!k){if(!auto)fsAskKey(function(){pvFusion(false)});return null}
-    return fetch(FS_URL+'?key='+encodeURIComponent(k)+'&action=jour&date='+mois+'-15').then(function(r){return r.json()});
-  });
+  return CONSO_FB.fusionsolar(mois+'-15').then(function(d){return {ok:true,data:d}},function(e){return {ok:false,erreur:e.message}});
 }
 function pvFusion(auto){
   var mois=PV.mois;
   if(window.CONSO_FB&&CONSO_FB.lectureSeule())return Promise.resolve(); // consultation seule : pas d'appel FusionSolar
-  if(auto&&!fsKey()&&!localStorage.getItem('conso_reglages_uid'))return Promise.resolve(); // pas de demande de code en automatique
+  if(auto&&!localStorage.getItem('conso_reglages_uid'))return Promise.resolve(); // pas de demande de code en automatique
   var b=$('pvBtnFs');b.disabled=true;b.textContent='FusionSolar…';
   var fin=function(){b.disabled=false;b.textContent='Actualiser FusionSolar'};
   return fsAppel(mois,auto).then(function(r){
     if(!r)return;
     if(!r.ok){
-      if(/clé invalide/.test(r.erreur||'')){try{localStorage.removeItem('conso_fs_key')}catch(e){}if(!auto)fsAskKey(function(){pvFusion(false)})}
+      
       throw new Error('FusionSolar : '+(r.erreur||'erreur'));
     }
     try{localStorage.setItem('conso_fs_t_'+mois,String(Date.now()))}catch(e){}
@@ -1808,7 +1793,7 @@ function pvFusion(auto){
 }
 /* À l'ouverture d'un mois (en cours ou passé, depuis oct. 2026) : actualisation auto si clé connue et pas faite récemment */
 function pvFusionAuto(){
-  var m=PV.mois;if((!fsKey()&&!localStorage.getItem('conso_reglages_uid'))||m<'2026-10'||m>pvYM(new Date())||PV.fsEnCours)return;
+  var m=PV.mois;if(!localStorage.getItem('conso_reglages_uid')||m<'2026-10'||m>pvYM(new Date())||PV.fsEnCours)return;
   var t=0;try{t=+localStorage.getItem('conso_fs_t_'+m)||0}catch(e){}
   if(Date.now()-t<FS_RECENT)return;
   PV.fsEnCours=true;pvFusion(true).then(function(){PV.fsEnCours=false});

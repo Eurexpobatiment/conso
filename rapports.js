@@ -1,6 +1,6 @@
 /* Consommations Halls – rapports PDF, export CSV et charte, faits dans l'appli (plus par le script Google).
  * - Rapport salon : mêmes données, mêmes phrases d'interprétation et même mise en page (charte GL events Lyon) que le script.
- * - Rapport PV mensuel : données PV lues au script (pvMois) tant qu'elles sont dans le classeur, PDF fait ici.
+ * - Rapport PV mensuel : données PV de Firestore (ConsoPV, pv-eau.js), PDF fait ici.
  * - Export CSV : calculé ici à partir de Firebase.
  * - Charte (photo et logo de la page de garde) : Firebase, document ConsoServeur/charte.
  * Le PDF est fabriqué dans le navigateur (html2canvas + jsPDF) : texte en image, pas sélectionnable.
@@ -1089,8 +1089,8 @@
     return { cover: cover, body: h };
   }
   function rapportPV(mois) {
-    // les données PV (injection, parkings, hall 4.3, indisponibilités) sont encore dans le classeur : lues au script
-    return Promise.all([FB.prets(), lireCharte(), FB.script('pvMois', [mois]), FB.script('pvMois', [pvMoisPrec_(mois)]).catch(function (e) { console.warn(e); return null; })]).then(function (r) {
+    // données PV (injection, parkings, hall 4.3, indisponibilités) : Firestore ConsoPV (pv-eau.js)
+    return Promise.all([FB.prets(), lireCharte(), FB.appel('pvMois', [mois]), FB.appel('pvMois', [pvMoisPrec_(mois)]).catch(function (e) { console.warn(e); return null; })]).then(function (r) {
       var R = r[2], D = FB.D, X = M.tousCalcules(D);
       R.prec = r[3]; // même mois de l'année précédente (comparaison)
       IMGS = [];

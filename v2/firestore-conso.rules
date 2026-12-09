@@ -50,6 +50,15 @@
       allow write: if cSession() && id in ['donnees', 'logo', 'charte'];
     }
 
+    // Photovoltaïque : ConsoPV/{année} (champs j = jours, m = saisie mensuelle) et ConsoPV/indispo (champ l), saisis par
+    // le responsable (code des réglages) ; remplace les onglets PV_* du classeur (déc. 2026)
+    match /ConsoPV/{id} {
+      allow read: if true;
+      allow create, update: if cSession() && (
+        (id.matches('^[0-9]{4}$') && request.resource.data.keys().hasOnly(['j', 'm']))
+        || (id == 'indispo' && request.resource.data.keys().hasOnly(['l']) && request.resource.data.l is map));
+    }
+
     // Météo : ConsoMeteo/{année} (champ j) écrit par la fonction conso-api ou par la saisie manuelle de l'appli ;
     // ConsoMeteo/etat écrit par la fonction seulement
     match /ConsoMeteo/{id} {

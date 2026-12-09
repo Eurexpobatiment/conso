@@ -3,13 +3,14 @@
  *   lus et écrits directement par l'appli (copie gardée sur l'appareil : consultation et saisie sans réseau).
  * - Calculs : metier.js (mêmes formules que le script Google).
  * - Rapports PDF (salon, PV), export CSV et charte des rapports : faits dans l'appli (rapports.js), depuis le 10 nov. 2026.
- * - Météo Météo-France, DJU historiques, Conso_Site, données PV : toujours gérés par le script Google
- *   (les clés restent dans le script), qui publie ses résultats dans Firebase (ConsoServeur).
+ * - Météo Météo-France et FusionSolar : fonction Firebase conso-api (clés dans Secret Manager).
+ * - PV (injection, parking, hall 4.3, indisponibilités) et synthèse eau : pv-eau.js (Firestore ConsoPV, CptCompteurs).
+ * - ConsoServeur/donnees : dernière copie du classeur (météo et DJU historiques, Conso_Site jusqu'à déc. 2026), figée ;
+ *   plus aucun script Google depuis le 9 déc. 2026.
  * - Réglages : protégés par le code des réglages (demandé une fois par appareil).
  */
 (function () {
   'use strict';
-  var API_URL = 'https://script.google.com/macros/s/AKfycby2L49T5N9wyJn6kAJbGbBUhFu1EuMIw35mn-OFkBz1-ebMLq7XmT_xLIafBbJ4xelv/exec';
   var FIREBASE = {
     apiKey: 'AIzaSyARtP0RMkulG6c53-bnazwpGTspl0LgAhk', // clé publique (faite pour être dans la page)
     authDomain: 'equipe-batiment.firebaseapp.com',
@@ -20,8 +21,6 @@
   };
   var FBV = '10.14.1';
   var TEMP_URL = 'https://eurexpobatiment.github.io/temp/';
-  /* Fonctions du script Google en lecture : réponse gardée sur l'appareil pour le hors-ligne */
-  var LECTURE = ['getEauSynthese', 'exportResumeCsv', 'pvMois', 'chEtatCharte', 'etatMajQuotidienne'];
 
   var LS = window.localStorage;
   function lsGet(k) { try { return JSON.parse(LS.getItem(k)); } catch (e) { return null; } }
@@ -62,6 +61,7 @@
     try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
     catch (e) { db = F.getFirestore(app); }
     ecouter();
+    if (window.CONSO_PV) window.CONSO_PV.init({ F: F, db: db, D: D, onSnap: onSnap, ecrireSession: function (fn) { return prets().then(function () { return reglage(fn); }); } });
     A.onAuthStateChanged(auth, majLecture);
   }).catch(function (e) { pretKo(new Error('Chargement de Firebase impossible (' + fbErr(e) + ')')); });
 
@@ -107,7 +107,12 @@
       if (s.size || !s.metadata.fromCache) arrive('releves');
     }, ko);
     onSnap(F.doc(db, 'ConsoServeur', 'donnees'), function (s) {
-      if (s.exists()) { try { D.srv = JSON.parse(s.data().json || '{}'); } catch (e) { D.srv = {}; } D.srvSiteBrut = D.srv.site || []; fusionSite(); }
+      if (s.exists()) {
+        try { D.srv = JSON.parse(s.data().json || '{}'); } catch (e) { D.srv = {}; }
+        D.srvSiteBrut = D.srv.site || []; D.srvParkingBrut = D.srv.parking || {}; D.srvH43Brut = D.srv.h43 || {};
+        D.srv.meteoCleOk = true; // clé Météo-France dans Secret Manager (fonction conso-api)
+        fusionSite(); if (window.CONSO_PV) window.CONSO_PV.versSrv();
+      }
       if (s.exists() || !s.metadata.fromCache) arrive('srv');
     }, ko);
     // Météo récupérée par la fonction Firebase (ou saisie dans l'appli) : complète / remplace celle du script
@@ -201,35 +206,6 @@
     });
   }
 
-  /* ---------- script Google ---------- */
-  function post(body, lecture, essais) {
-    essais = essais || (lecture ? 3 : 1);
-    var ctl = lecture && window.AbortController ? new AbortController() : null;
-    var t = ctl && setTimeout(function () { ctl.abort(); }, 45000);
-    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined })
-      .then(function (r) {
-        if (t) clearTimeout(t);
-        if (!r.ok) { var e = new Error('Erreur du script Google (HTTP ' + r.status + ')'); if (r.status >= 500 || r.status === 429) e.reseau = true; throw e; }
-        return r.json();
-      }, function (e) {
-        if (t) clearTimeout(t);
-        var x = new Error(e && e.name === 'AbortError' ? 'Le script Google met trop de temps à répondre' : 'Pas de connexion au script Google'); x.reseau = true; throw x;
-      }).then(function (j) { if (!j.ok) { var e = new Error(j.error); e.serveur = true; throw e; } return j.data; })
-      .catch(function (e) {
-        if (e.reseau && essais > 1) return wait(1500).then(function () { return post(body, lecture, essais - 1); });
-        throw e;
-      });
-  }
-  function script(fn, args) {
-    var lecture = LECTURE.indexOf(fn) >= 0, kc = 'conso_c_' + fn + JSON.stringify(args);
-    return post({ fn: fn, args: args }, lecture).then(function (d) { if (lecture) lsSet(kc, d); return d; }, function (e) {
-      if (lecture && (e.reseau || !navigator.onLine)) {
-        var c = lsGet(kc);
-        if (c !== null) { setTimeout(function () { msg('Hors ligne : dernières données connues affichées'); }, 300); return c; }
-      }
-      throw e;
-    });
-  }
   /* ---------- fonction Firebase conso-api (Météo-France, FusionSolar) ---------- */
   /** Appel de la fonction ; erreur.absente = fonction pas (encore) déployée ou injoignable → repli sur le script */
   function fonction(corps) {
@@ -366,8 +342,8 @@
           var np = Object.assign({}, D.params, p);
           suite = reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'params'), { p: np }); }).then(function () { D.params = np; });
         }
-        if (cle) suite = suite.then(function () { return session(false); }).then(function () {
-          return script('fbCleMeteo', [cle, LS.getItem('conso_code') || '']).then(function () { D.srv.meteoCleOk = true; });
+        if (cle) suite = suite.then(function () {
+          throw new Error('La clé Météo-France se change dans Google Cloud (Secret Manager « meteo-cle ») : voir functions/conso-api/LISEZMOI.md.');
         });
         return suite.then(bootstrap);
       });
@@ -443,13 +419,9 @@
         return bootstrap();
       });
     },
-    /* Mise à jour Météo-France : fonction Firebase ; ancien script si elle n'est pas encore déployée */
+    /* Mise à jour Météo-France : fonction Firebase conso-api */
     majMeteo: function () {
-      return prets().then(function () { return fonction({ action: 'meteo' }); }).then(function (r) { return relireMeteo().then(function () { return r; }); },
-        function (e) {
-          if (!e.absente) throw e;
-          return script('majMeteo', []).then(function (r) { return relireServeur().then(function () { return r; }); });
-        });
+      return prets().then(function () { return fonction({ action: 'meteo' }); }).then(function (r) { return relireMeteo().then(function () { return r; }); });
     },
     /* Météo d'une année précédente (DJU / DJF mensuels) : fonction Firebase seulement */
     majMeteoAnnee: function (annee) {
@@ -457,12 +429,16 @@
         if (!r || String(r.annee) !== String(annee)) throw new Error('La fonction Firebase conso-api est à redéployer (Cloud Shell, voir functions/conso-api/LISEZMOI.md) pour récupérer les années précédentes.');
         return relireMeteo().then(function () { return r; });
       }, function (e) {
-        if (e.absente) throw new Error('Fonction Firebase conso-api injoignable : les années précédentes ne passent pas par le script Google.');
+        if (e.absente) throw new Error('Fonction Firebase conso-api injoignable.');
         throw e;
       });
     },
-    pvEnregistrer: function (p) { return script('pvEnregistrer', [p]).then(function (r) { return relireServeur().then(function () { return r; }); }); },
-    pvSupprimerIndispo: function (k) { return script('pvSupprimerIndispo', [k]).then(function (r) { return relireServeur().then(function () { return r; }); }); }
+    /* Photovoltaïque et eau : pv-eau.js (Firestore) */
+    pvMois: function (m) { return prets().then(function () { return window.CONSO_PV.pvMois(m); }); },
+    pvEnregistrer: function (p) { if (lecture) return refusLecture(); return window.CONSO_PV.pvEnregistrer(p); },
+    pvSupprimerIndispo: function (k) { if (lecture) return refusLecture(); return window.CONSO_PV.pvSupprimerIndispo(k); },
+    getEauSynthese: function () { return demarrage.then(function () { return window.CONSO_PV.getEauSynthese(); }); },
+    fbPublier: function () { return true; }
   };
 
   function appel(fn, args) {
@@ -470,7 +446,7 @@
     var EXT = window.CONSO_EXT || {};
     if (EXT[fn]) return Promise.resolve().then(function () { return EXT[fn].apply(null, args); });
     if (LOCAL[fn]) return Promise.resolve().then(function () { return LOCAL[fn].apply(null, args); });
-    return script(fn, args);
+    return Promise.reject(new Error('Fonction « ' + fn + ' » inconnue (l\'appli n\'utilise plus de script Google).'));
   }
   function runner(ok, ko) {
     return new Proxy({}, { get: function (_, p) {
@@ -485,7 +461,8 @@
   window.google = { script: { run: runner(null, null), host: { close: function () {}, setHeight: function () {}, setWidth: function () {}, editor: {} } } };
   /* Outils pour rapports.js (rapports PDF, export CSV, charte faits dans l'appli) */
   window.CONSO_FB = {
-    D: D, appel: appel, prets: prets, ensureAuth: ensureAuth, reglage: reglage, script: script, fbErr: fbErr,
+    D: D, appel: appel, prets: prets, ensureAuth: ensureAuth, reglage: reglage, fbErr: fbErr,
+    script: function (fn, args) { return appel(fn, args || []); }, // ancien nom, gardé pour rapports.js
     fonction: fonction,
     /** Production PV du hall 4.3 (FusionSolar) par la fonction Firebase : liste [{date, production_kWh}] du mois de la date */
     fusionsolar: function (date) { return prets().then(function () { return fonction({ action: 'fusionsolar', type: 'jour', date: date }); }); },
