@@ -360,164 +360,134 @@
     var s = R.s, o = R.o, t = R.t, P = R.P, auj = paris('iso');
     var C = { synthese: [], meteo: [], temp: [], conso: [], perf: [], qualite: [] };
     var lo = t.seuilBas, hi = t.seuilHaut;
-    // ---- Météo
+    var j_ = function (n) { return n + ' jour' + (n > 1 ? 's' : ''); };
+    // ---- Météo : une seule ligne
     if (R.ext.length) {
-      C.meteo.push('Température extérieure moyenne de <b>' + fr_(R.extMoy) + ' °C</b> sur la période (mini ' + fr_(R.extMin) + ' °C, maxi ' + fr_(R.extMax) + ' °C).');
+      var m = 'Extérieur : <b>' + fr_(R.extMoy) + ' °C</b> en moyenne (' + fr_(R.extMin) + ' à ' + fr_(R.extMax) + ' °C)';
       if (isN_(o.djuJour)) {
         var dj = o.djuJour;
-        C.meteo.push(dj >= 10 ? 'Période froide (' + fr_(dj) + ' DJU/jour) : besoin de chauffage important.'
-          : dj >= 5 ? 'Période fraîche (' + fr_(dj) + ' DJU/jour) : besoin de chauffage modéré.'
-            : dj > 0 ? 'Période douce (' + fr_(dj) + ' DJU/jour) : besoin de chauffage faible.'
-              : 'Pas de besoin de chauffage : température moyenne au-dessus de la base DJU (' + fr_(P.baseDJU, 0) + ' °C).');
+        m += dj >= 10 ? ', temps froid (' + fr_(dj) + ' DJU/jour)' : dj >= 5 ? ', temps frais (' + fr_(dj) + ' DJU/jour)'
+          : dj > 0 ? ', temps doux (' + fr_(dj) + ' DJU/jour)' : ', sans besoin de chauffage';
       }
-      if (isN_(o.djfJour) && o.djfJour > 0) C.meteo.push('Chaleur : ' + fr_(o.djfJour) + ' DJF/jour au-dessus de ' + fr_(o.seuilDJF !== undefined ? o.seuilDJF : P.seuilDJF, 1) + ' °C' + (isN_(o.consigneFroid) ? ' (consigne de rafraîchissement du salon)' : '') + ', besoin de rafraîchissement.');
-      if (isN_(R.amplitude) && R.amplitude >= 12) C.meteo.push('Forte amplitude jour / nuit (' + fr_(R.amplitude) + ' °C en moyenne) : les relances du matin pèsent sur la consommation.');
-    } else C.meteo.push('Aucune donnée météo sur la période (onglet Météo › Mettre à jour).');
+      if (isN_(o.djfJour) && o.djfJour > 0) m += ', ' + fr_(o.djfJour) + ' DJF/jour au-dessus de ' + fr_(o.seuilDJF !== undefined ? o.seuilDJF : P.seuilDJF, 1) + ' °C';
+      if (isN_(R.amplitude) && R.amplitude >= 12) m += ', forte amplitude jour / nuit (' + fr_(R.amplitude) + ' °C)';
+      C.meteo.push(m + '.');
+    } else C.meteo.push('Pas de données météo sur la période.');
     // ---- Températures des halls
     if (t.nVal) {
-      C.temp.push('Température moyenne relevée dans les halls : <b>' + fr_(t.moy) + ' °C</b> (de ' + fr_(t.min) + ' à ' + fr_(t.max) + ' °C, ' + t.nRel + ' relevés).');
-      if (isN_(R.extMoy)) C.temp.push('Écart moyen intérieur / extérieur : ' + fr_(t.moy - R.extMoy) + ' °C.');
+      var tp = 'Halls : <b>' + fr_(t.moy) + ' °C</b> en moyenne (' + fr_(t.min) + ' à ' + fr_(t.max) + ' °C)';
       if (isN_(t.pctConfort)) {
-        var pcC = t.pctConfort;
-        var cote = (t.pctFroid >= 0.1 && t.pctFroid >= t.pctChaud) ? ' Les autres valeurs sont pour l\'essentiel sous ' + fr_(lo) + ' °C (' + pc_(t.pctFroid) + ').'
-          : t.pctChaud >= 0.1 ? ' Les autres valeurs sont pour l\'essentiel au-dessus de ' + fr_(hi) + ' °C (' + pc_(t.pctChaud) + ').' : '';
-        C.temp.push('<b>' + pc_(pcC) + '</b> des valeurs relevées dans la plage de référence ' + fr_(lo) + ' – ' + fr_(hi) + ' °C.' + cote);
+        tp += ', <b>' + pc_(t.pctConfort) + '</b> des valeurs dans la plage ' + fr_(lo) + ' – ' + fr_(hi) + ' °C';
+        if (t.pctFroid >= 0.1 && t.pctFroid >= t.pctChaud) tp += ', le reste surtout en dessous';
+        else if (t.pctChaud >= 0.1) tp += ', le reste surtout au-dessus';
       }
+      C.temp.push(tp + '.');
       if (t.halls && t.halls.length > 1) {
         var hs = t.halls.slice().sort(function (a, b) { return a.moy - b.moy; }), fro = hs[0], ch = hs[hs.length - 1];
-        if (ch.moy - fro.moy >= 1.5) C.temp.push('Moyennes par hall de ' + fr_(fro.moy) + ' °C (' + h_(fro.hall) + ') à ' + fr_(ch.moy) + ' °C (' + h_(ch.hall) + '), soit ' + fr_(ch.moy - fro.moy) + ' °C d\'écart.');
-        else C.temp.push('Températures homogènes entre les halls (écart des moyennes : ' + fr_(ch.moy - fro.moy) + ' °C).');
+        C.temp.push(ch.moy - fro.moy >= 1.5 ? 'Moyennes par hall de ' + fr_(fro.moy) + ' °C (' + h_(fro.hall) + ') à ' + fr_(ch.moy) + ' °C (' + h_(ch.hall) + ').'
+          : 'Températures homogènes entre les halls (écart ' + fr_(ch.moy - fro.moy) + ' °C).');
       }
       var aSurv = (t.halls || []).filter(function (x) { return isN_(x.pctConfort) && x.pctConfort < 0.6; });
       aSurv.sort(function (a, b) { return a.pctConfort - b.pctConfort; });
       var nSurv = aSurv.length; aSurv = aSurv.slice(0, 6);
-      if (nSurv) C.temp.push((nSurv > 6 ? nSurv + ' halls ont moins de 60 % des valeurs dans la plage de référence, dont : ' : 'Halls avec moins de 60 % des valeurs dans la plage de référence : ') + aSurv.map(function (x) { return h_(x.hall) + ' (' + pc_(x.pctConfort) + ')'; }).join(', ') + '.');
+      if (nSurv) C.temp.push('Moins de 60 % dans la plage' + (nSurv > 6 ? ' (' + nSurv + ' halls, dont)' : '') + ' : ' + aSurv.map(function (x) { return h_(x.hall) + ' (' + pc_(x.pctConfort) + ')'; }).join(', ') + '.');
       if (isN_(lo) && t.jours && t.jours.length >= 2 && t.jours[0].moy < lo && t.jours.slice(1).some(function (x) { return x.moy >= lo; }))
-        C.temp.push('Premier jour sous la plage de référence (' + fr_(t.jours[0].moy) + ' °C en moyenne), le temps de la mise en température des halls.');
+        C.temp.push('Premier jour à ' + fr_(t.jours[0].moy) + ' °C, le temps de la mise en température.');
       if (R.corr !== null) {
-        if (R.corr >= 0.7) C.temp.push('Les températures intérieures suivent l\'évolution de la température extérieure (corrélation ' + fr_(R.corr, 2) + ').');
-        else if (R.corr <= 0.3) C.temp.push('Températures intérieures peu liées à l\'extérieur (corrélation ' + fr_(R.corr, 2) + ') : la régulation compense bien la météo.');
+        if (R.corr >= 0.7) C.temp.push('Les halls suivent la température extérieure (corrélation ' + fr_(R.corr, 2) + ').');
+        else if (R.corr <= 0.3) C.temp.push('Halls stables malgré la météo (corrélation ' + fr_(R.corr, 2) + ').');
       }
     } else if (t.sansHalls) C.temp.push('Aucun hall coché pour ce salon.');
-    else C.temp.push('Aucun relevé de température pour les halls de ce salon sur la période.');
+    else C.temp.push('Pas de relevé de température sur la période.');
     // ---- Consommations
     var gaz = n0_(s.gaz), parc = n0_(s.elecParc), gazSite = s.gazSite === undefined ? gaz : n0_(s.gazSite);
     var sim = s.simultanes || [], partage = isN_(s.gazPart);
-    if (parc + gazSite > 0) C.conso.push('Énergie consommée par le parc pendant le salon : <b>' + fr_(parc + gazSite) + ' MWh</b> (électricité ' + fr_(parc) + ' MWh + gaz ' + fr_(gazSite) + ' MWh), soit ' + fr_((parc + gazSite) / o.jours) + ' MWh/jour' +
-      (sim.length ? ', tous évènements du site confondus' : '') + '.');
+    if (parc + gazSite > 0) C.conso.push('Parc : <b>' + fr_(parc + gazSite) + ' MWh</b> (électricité ' + fr_(parc) + ' + gaz ' + fr_(gazSite) + '), soit ' + fr_((parc + gazSite) / o.jours) + ' MWh/jour' +
+      (sim.length ? ', tous évènements confondus' : '') + '.');
     if (sim.length) {
-      var noms = sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + x.jours + ' jour' + (x.jours > 1 ? 's' : '') + ' en commun, ' + fr_(x.surface, 0) + ' m²' + (x.sansGaz ? ', halls 4.2 / 4.3 sans gaz' : '') + ')'; }).join(', ');
-      if (s.sansGaz) C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '.');
-      else if (partage) C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '. Le gaz, compté par le seul compteur du site, est réparti jour par jour au prorata des surfaces louées : ' +
-        'part de ce salon <b>' + fr_(gaz) + ' MWh</b>, soit ' + pc_(s.gazPart) + ' des ' + fr_(gazSite) + ' MWh du site. Les indicateurs (électricité pour le CVC + gaz, indicateur de performance, écart à la prévision) sont calculés sur cette part.');
-      else C.conso.push('Évènement' + (sim.length > 1 ? 's' : '') + ' en même temps sur le site : ' + noms + '. Le gaz n\'a pas pu être réparti (valeur saisie à la main ou surface manquante) : il est compté en entier pour ce salon.');
+      var noms = 'En même temps : ' + sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + j_(x.jours) + ', ' + fr_(x.surface, 0) + ' m²' + (x.sansGaz ? ', sans gaz' : '') + ')'; }).join(', ') + '.';
+      if (s.sansGaz) C.conso.push(noms);
+      else if (partage) C.conso.push(noms + ' Gaz réparti au prorata des surfaces : <b>' + fr_(gaz) + ' MWh</b> pour ce salon (' + pc_(s.gazPart) + ' du site).');
+      else C.conso.push(noms + ' Gaz non réparti (saisie manuelle ou surface manquante) : compté en entier.');
     }
-    if (s.sansGaz) C.conso.push('Les halls 4.2 et 4.3 sont chauffés uniquement à l\'électricité : aucune consommation de gaz n\'est affectée à ce salon. Les indicateurs (électricité pour le CVC + gaz) ne comptent que l\'électricité pour le CVC.');
+    if (s.sansGaz) C.conso.push('Halls 4.2 / 4.3 chauffés à l\'électricité : pas de gaz affecté à ce salon.');
     var usages = o.cvc + o.fm + o.ecl;
     if (o.elec > 0 || usages > 0) {
-      if (o.elec > 0) C.conso.push('Électricité des halls loués (lignes « total » des TGBT) : <b>' + fr_(o.elec) + ' MWh</b>' + (parc > 0 ? ', soit ' + pc_(o.elec / parc) + ' de l\'électricité du parc' : '') + '.');
+      if (o.elec > 0) C.conso.push('Halls loués (TGBT) : <b>' + fr_(o.elec) + ' MWh</b>' + (parc > 0 ? ' (' + pc_(o.elec / parc) + ' du parc)' : '') +
+        (usages <= o.elec * 1.02 ? ' : CVC ' + pc_(o.cvc / o.elec) + ', stands ' + pc_(o.fm / o.elec) + ', éclairage ' + pc_(o.ecl / o.elec) + ', autres ' + pc_(o.autres / o.elec) : '') + '.');
       (s.espaces || []).forEach(function (E) {
-        var t = (o.parTgbt || []).filter(function (x) { return x.tgbt === E.tgbt; })[0];
-        if (!t || !t.partage) return;
-        C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : la consommation du ' + h_(E.tgbt) +
-          ' est répartie entre les évènements au prorata de leurs jours de présence (jours communs partagés à parts égales)' +
-          (E.jours ? ' : ' + E.jours.evt + ' jour' + (E.jours.evt > 1 ? 's' : '') + ' pour ce salon, dont ' + E.jours.communs + ' en commun, sur ' + E.jours.periode + ' jours au total' : '') + '. Part de ce salon <b>' + pc_(E.ratio) + '</b>, soit ' + fr_(t.elec) + ' MWh sur ' + fr_(t.partage.mesure) + ' MWh ; la surface de cet espace est comptée pour la même part.');
+        var tg = (o.parTgbt || []).filter(function (x) { return x.tgbt === E.tgbt; })[0];
+        if (!tg || !tg.partage) return;
+        C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : <b>' + pc_(E.ratio) + '</b> du ' + h_(E.tgbt) +
+          ' (' + fr_(tg.elec) + ' sur ' + fr_(tg.partage.mesure) + ' MWh), au prorata des jours de présence.');
       });
       Object.keys(o.froid || {}).forEach(function (k) {
         var f = o.froid[k], autres = f.avec.filter(function (n) { return n !== s.salon; });
         if (!autres.length && Math.abs(f.ecart) < 0.005) return;
-        C.conso.push('Production de froid partagée (groupes froid du ' + h_(f.nom) + ') : ' + fr_(f.mesure) + ' MWh mesurés' + (f.sources.length ? ' sur ' + f.sources.map(h_).join(', ') : '') +
-          ', répartis jour par jour au prorata des surfaces louées entre les évènements climatisés présents' + (autres.length ? ' (' + autres.map(function (n) { return '<b>' + h_(n) + '</b>'; }).join(', ') + ')' : '') +
-          '. Part de ce salon <b>' + fr_(f.part) + ' MWh</b> (' + pc_(f.ratio) + ')' +
-          (f.ecart < -0.005 ? ', soit ' + fr_(-f.ecart) + ' MWh déduits de l\'électricité pour le CVC relevée sur ses TGBT' : f.ecart > 0.005 ? ', soit ' + fr_(f.ecart) + ' MWh ajoutés à son électricité pour le CVC' : '') + '.');
+        C.conso.push('Froid partagé (' + h_(f.nom) + ') : <b>' + fr_(f.part) + ' MWh</b> pour ce salon (' + pc_(f.ratio) + ' de ' + fr_(f.mesure) + ' MWh)' +
+          (autres.length ? ', avec ' + autres.map(function (n) { return '<b>' + h_(n) + '</b>'; }).join(', ') : '') + ', au prorata des surfaces.');
       });
-      if (usages > o.elec * 1.02) {
-        C.conso.push('Répartition par usage (sur ' + fr_(usages) + ' MWh relevés par usage) : électricité pour le CVC ' + pc_(o.cvc / usages) + ', force motrice (alimentation des stands) ' + pc_(o.fm / usages) + ', éclairage ' + pc_(o.ecl / usages) +
-          '. <b>Attention</b> : la somme des usages dépasse le total des halls (' + fr_(o.elec) + ' MWh), les index TGBT sont incomplets ou incohérents.');
-      } else {
-        C.conso.push('Répartition de l\'électricité des halls : électricité pour le CVC ' + pc_(o.cvc / o.elec) + ', force motrice (alimentation des stands) ' + pc_(o.fm / o.elec) + ', éclairage ' + pc_(o.ecl / o.elec) + ', autres ' + pc_(o.autres / o.elec) + '.');
-      }
-    } else C.conso.push('Aucun index TGBT saisi : la consommation électrique des halls n\'est pas connue.');
-    if (o.pvSite > 0) C.conso.push('Production photovoltaïque autoconsommée : <b>' + fr_(o.pvSite) + ' MWh</b> (parkings ' + fr_(o.pvParking) + ' MWh + hall 4.3 ' + fr_(o.pvHall) + ' MWh)' +
-      (parc > 0 ? ', soit ' + pc_(o.pvSite / (parc + o.pvSite)) + ' de l\'électricité consommée par le parc (réseau Enedis + PV)' : '') + '.');
+    } else C.conso.push('Pas d\'index TGBT saisi : électricité des halls inconnue.');
+    if (o.pvSite > 0) C.conso.push('Photovoltaïque autoconsommé : <b>' + fr_(o.pvSite) + ' MWh</b>' + (parc > 0 ? ' (' + pc_(o.pvSite / (parc + o.pvSite)) + ' de l\'électricité du parc)' : '') + '.');
     var gazCh = n0_(o.gazChauffage), gazCu = n0_(o.gazCuisine);
-    if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (électricité pour le CVC + gaz de chauffage) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gazCh > 0 ? ', dont ' + pc_(gazCh / o.cvcGaz) + ' de gaz' : '') +
-      (isN_(o.kwhM2JourCvc) ? ', soit ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour sur ' + fr_(o.surfaceLouee, 0) + ' m²' : '') + '.');
-    if (gazCu > 0) C.conso.push(o.gazCuisineMode === 'tout'
-      ? 'Sans chauffage pendant ce salon, le gaz consommé (' + fr_(gazCu) + ' MWh) correspond aux cuisines des restaurants, à l\'eau chaude sanitaire (ECS) et aux locaux du site : il n\'est pas compté dans le CVC ni dans les indicateurs de performance.'
-      : 'Une part du gaz (' + fr_(gazCu) + ' MWh) vient du compteur des cuisines des restaurants, de l\'eau chaude sanitaire et des locaux du site : elle n\'est pas comptée dans le CVC ni dans les indicateurs de performance.');
+    if (o.cvcGaz > 0) C.conso.push('Chauffage / climatisation (électricité CVC + gaz) : <b>' + fr_(o.cvcGaz) + ' MWh</b>' + (gazCh > 0 ? ' dont ' + pc_(gazCh / o.cvcGaz) + ' de gaz' : '') +
+      (isN_(o.kwhM2JourCvc) ? ', soit ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour' : '') + '.');
+    if (gazCu > 0) C.conso.push('Gaz cuisines, eau chaude et locaux (' + fr_(gazCu) + ' MWh) exclu du CVC.');
     // ---- Performance
     var etat = 0, connu = false, CAT = R.cat ? M.CATEGORIES[R.cat] : null, pf = o.perf || {};
     if (CAT) {
-      var pourquoi = o.categorieSrc === 'manuel' ? 'mode de fonctionnement indiqué par l\'exploitant'
-        : R.cat === 'HIVER' ? 'd\'après la météo de la période (' + fr_(o.prevX ? o.prevX.dju : o.djuJour) + ' DJU/jour)'
-        : R.cat === 'ETE' ? 'd\'après la météo de la période (' + fr_(o.prevX ? o.prevX.djf : o.djfJour) + ' DJF/jour)'
-        : 'd\'après la météo de la période (ni besoin de chauffage ni besoin de rafraîchissement marqué)';
-      var expl = {
-        HIVER: 'La performance est mesurée par l\'énergie de chauffage, ventilation et climatisation (électricité pour le CVC + gaz) rapportée à la surface louée et aux degrés-jours de chauffage (DJU).',
-        ETE: 'Les halls sont climatisés (groupes froid) : la performance est mesurée par l\'électricité pour le CVC (chauffage, ventilation et climatisation) par m² et par jour, le besoin de froid dépendant surtout de la fréquentation et des apports internes autant que de la météo.',
-        MI: 'Salon de mi-saison, sans chauffage ni rafraîchissement : les halls sont ventilés, le cas échéant rafraîchis par l\'air extérieur (freecooling). La performance est mesurée par l\'électricité pour le CVC + gaz (ventilation, fonctionnement de base) par m² et par jour.'
-      }[R.cat];
-      C.perf.push('Catégorie du salon : <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b>, ' + pourquoi + '. ' + expl);
+      var pourquoi = o.categorieSrc === 'manuel' ? 'mode indiqué par l\'exploitant'
+        : R.cat === 'HIVER' ? fr_(o.prevX ? o.prevX.dju : o.djuJour) + ' DJU/jour'
+        : R.cat === 'ETE' ? fr_(o.prevX ? o.prevX.djf : o.djfJour) + ' DJF/jour' : 'ni chauffage ni rafraîchissement';
+      var expl = { HIVER: 'indicateur CVC + gaz par m² et par DJU', ETE: 'halls climatisés, indicateur électricité CVC par m² et par jour', MI: 'ventilation / freecooling, indicateur CVC + gaz par m² et par jour' }[R.cat];
+      C.perf.push('Catégorie <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b> (' + pourquoi + ') : ' + expl + '.');
     }
     if (CAT && isN_(pf.v)) {
       var plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison' }[R.cat];
-      var ph = 'Indicateur ' + h_(libR_(CAT.lib)) + ' : <b>' + fr_(pf.v, 3) + ' ' + CAT.unite + '</b>';
+      var ph = 'Indicateur : <b>' + fr_(pf.v, 3) + ' ' + CAT.unite + '</b>';
       if (R.mediane !== null) {
         connu = true;
-        var e = pf.v / R.mediane - 1, ref = ' à la médiane des ' + R.nAutres + ' autres ' + plur + ' ' + R.compAns + ' (' + fr_(R.mediane, 3) + ')';
-        ph += e > 0.2 ? ', <b>supérieur de ' + pc_(e) + '</b>' + ref + ' : moins performant que d\'habitude'
-          : e < -0.2 ? ', <b>inférieur de ' + pc_(-e) + '</b>' + ref + ' : plus performant que d\'habitude'
-            : ', proche de la médiane des ' + R.nAutres + ' autres ' + plur + ' ' + R.compAns + ' (' + fr_(R.mediane, 3) + ')';
-        ph += ' — rang ' + R.rang + ' sur ' + R.comp.length + ' (du plus sobre au plus consommateur)';
+        var e = pf.v / R.mediane - 1;
+        ph += (e > 0.2 ? ', <b>' + pc_(e, true) + '</b> par rapport à' : e < -0.2 ? ', <b>' + pc_(e, true) + '</b> par rapport à' : ', proche de') +
+          ' la médiane des ' + plur + ' ' + R.compAns + ' (' + fr_(R.mediane, 3) + ') ; rang ' + R.rang + ' / ' + R.comp.length + ' du plus sobre au plus consommateur';
         if (e > 0.2) etat = 1; else if (e < -0.2) etat = -1;
-      } else ph += ' (pas encore assez d\'autres ' + plur + ' pour comparer)';
+      } else ph += ' (pas encore assez de ' + plur + ' pour comparer)';
       C.perf.push(ph + '.');
-    } else if (CAT) C.perf.push('Indicateur non calculable pour ce salon (données de consommation ou météo insuffisantes) : se référer au kWh/m²/jour (' + fr_(o.kwhM2JourCvc, 2) + ' en électricité pour le CVC + gaz).');
-    else C.perf.push('Catégorie du salon non déterminée (météo incomplète sur la période) : se référer au kWh/m²/jour (' + fr_(o.kwhM2JourCvc, 2) + ' en électricité pour le CVC + gaz).');
+    } else C.perf.push((CAT ? 'Indicateur non calculable' : 'Catégorie indéterminée') + ' (données insuffisantes) : ' + fr_(o.kwhM2JourCvc, 2) + ' kWh/m²/jour en CVC + gaz.');
     if (isN_(o.ecart)) {
       connu = true;
-      var Mo = P.modele || {}, dP = o.prevDetail || {}, base = [];
-      if (dP.socle) base.push('fonctionnement de base ' + fr_(dP.socle) + ' MWh');
-      if (dP.chauffage) base.push('chauffage ' + fr_(dP.chauffage) + ' MWh');
-      if (dP.clim) base.push('rafraîchissement ' + fr_(dP.clim) + ' MWh');
-      var ps = o.prevSource, srcTxt = ps ? (ps.type === 'edition' ? 'd\'après la consommation par m² et par jour de l\'édition précédente (' + h_(ps.salon) + ', ' + String(ps.debut || '').slice(0, 4) + ')' : 'd\'après la consommation par m² et par jour des ' + ps.n + ' salons comparables déjà mesurés')
-        : 'd\'après la météo de la période' + (Mo.source === 'AUTO' ? ' et les ' + Mo.n + ' salons déjà mesurés' : '');
-      C.perf.push('Par rapport à la prévision (' + fr_(o.prevision) + ' MWh' + (base.length > 1 ? ' : ' + base.join(' + ') : '') + ', ' + srcTxt + ') : ' +
-        (o.ecart > 0.2 ? '<b>surconsommation de ' + pc_(o.ecart) + '</b>.' : o.ecart < -0.2 ? '<b>consommation inférieure de ' + pc_(-o.ecart) + '</b>.' : 'consommation conforme (' + pc_(o.ecart, true) + ').'));
+      var ps = o.prevSource, srcTxt = ps ? (ps.type === 'edition' ? 'base édition ' + String(ps.debut || '').slice(0, 4) : 'base ' + ps.n + ' salons comparables') : 'modèle météo';
+      C.perf.push('Prévision ' + fr_(o.prevision) + ' MWh (' + srcTxt + ') : ' +
+        (o.ecart > 0.2 ? '<b>' + pc_(o.ecart, true) + '</b>.' : o.ecart < -0.2 ? '<b>' + pc_(o.ecart, true) + '</b>.' : 'conforme (' + pc_(o.ecart, true) + ').'));
       if (!etat) { if (o.ecart > 0.2) etat = 1; else if (o.ecart < -0.2) etat = -1; }
     }
     // ---- Synthèse
     if (s.fin >= auj || o.lignesIncompletes)
-      C.synthese.push('<i>Interprétation provisoire : ' + (s.fin >= auj ? 'salon en cours' : 'index TGBT incomplets') + ', les consommations et ratios évolueront une fois toutes les données saisies.</i>');
-    var pc = t.pctConfort;
-    C.synthese.push(h_(s.salon) + ' : ' + o.jours + ' jour(s), ' + fr_(o.surfaceLouee, 0) + ' m² loués, ' +
-      (R.ext.length ? 'T extérieure moyenne ' + fr_(R.extMoy) + ' °C' : 'météo indisponible') +
-      (t.nVal ? ', T halls moyenne ' + fr_(t.moy) + ' °C' : '') + (o.cvcGaz > 0 ? ', électricité pour le CVC + gaz ' + fr_(o.cvcGaz) + ' MWh' : '') + '.');
-    var norme = connu ? 'consommation dans la norme' : 'consommation sans point de comparaison';
-    if (isN_(pc)) {
-      var cons = etat === 1 ? 'Consommation (électricité pour le CVC + gaz) <b>supérieure à l\'habitude</b>' : etat === -1 ? 'Consommation (électricité pour le CVC + gaz) <b>inférieure à l\'habitude</b>' : norme.charAt(0).toUpperCase() + norme.slice(1);
-      C.synthese.push(cons + ', ' + pc_(pc) + ' des températures relevées dans la plage de référence.');
-    } else if (etat) C.synthese.push('Consommation (électricité pour le CVC + gaz) <b>' + (etat === 1 ? 'supérieure' : 'inférieure') + '</b> à l\'habitude.');
+      C.synthese.push('<i>Provisoire : ' + (s.fin >= auj ? 'salon en cours' : 'index TGBT incomplets') + '.</i>');
+    C.synthese.push(j_(o.jours) + ', ' + fr_(o.surfaceLouee, 0) + ' m²' +
+      (R.ext.length ? ', extérieur ' + fr_(R.extMoy) + ' °C' : '') + (t.nVal ? ', halls ' + fr_(t.moy) + ' °C' : '') + (o.cvcGaz > 0 ? ', CVC + gaz ' + fr_(o.cvcGaz) + ' MWh' : '') + '.');
+    var cons = etat === 1 ? 'Consommation <b>supérieure à l\'habitude</b>' : etat === -1 ? 'Consommation <b>inférieure à l\'habitude</b>' : connu ? 'Consommation dans la norme' : '';
+    if (isN_(t.pctConfort)) C.synthese.push((cons ? cons + ', ' : '') + pc_(t.pctConfort) + ' des températures dans la plage de référence.');
+    else if (cons) C.synthese.push(cons + '.');
     // ---- Fiabilité
     if (!o.lignesSaisies) C.qualite.push('Aucun index TGBT saisi.');
-    if (o.lignesIncompletes) C.qualite.push(o.lignesIncompletes + ' ligne(s) TGBT incomplète(s) (index avant ou après manquant).');
+    if (o.lignesIncompletes) C.qualite.push(o.lignesIncompletes + ' ligne(s) TGBT incomplète(s).');
     var usg = o.cvc + o.fm + o.ecl;
-    if (usg > o.elec * 1.02) C.qualite.push('Somme des usages électricité pour le CVC + force motrice + éclairage (' + fr_(usg) + ' MWh) supérieure au total électricité des halls (' + fr_(o.elec) + ' MWh).');
+    if (usg > o.elec * 1.02) C.qualite.push('Usages CVC + stands + éclairage (' + fr_(usg) + ' MWh) supérieurs au total des halls (' + fr_(o.elec) + ' MWh).');
     if (n0_(s.elecParc) > 0 && Math.max(o.elec, usg) > n0_(s.elecParc) * 1.05) {
       var top = (o.parTgbt || []).map(function (x) { return { t: x.tgbt, v: Math.max(x.elec, x.cvc + x.fm + x.ecl) }; })
         .sort(function (a, b) { return b.v - a.v; }).slice(0, 3).filter(function (x) { return x.v > 0; });
-      C.qualite.push('<b>Incohérence</b> : les index TGBT donnent ' + fr_(Math.max(o.elec, usg)) + ' MWh, plus que l\'électricité de tout le parc (' + fr_(n0_(s.elecParc)) + ' MWh, Enedis). Index ou coefficients probablement erronés, à vérifier en priorité sur : ' +
+      C.qualite.push('<b>Incohérence</b> : TGBT ' + fr_(Math.max(o.elec, usg)) + ' MWh > parc ' + fr_(n0_(s.elecParc)) + ' MWh. À vérifier : ' +
         top.map(function (x) { return h_(x.t) + ' (' + fr_(x.v) + ' MWh)'; }).join(', ') + '.');
     }
-    if (o.negatifs) C.qualite.push(o.negatifs + ' ligne(s) avec consommation négative : index à vérifier.');
-    if (o.jours && o.joursMeteo < o.jours) C.qualite.push('Météo disponible pour ' + o.joursMeteo + ' jour(s) sur ' + o.jours + '.');
-    if (t.nonRelies && t.nonRelies.length) C.qualite.push('Halls sans colonne de température associée : ' + t.nonRelies.map(function (x) { return h_(x); }).join(', ') + '.');
-    if (s.fige === 'OUI') C.qualite.push('Valeurs élec / électricité pour le CVC / force motrice / éclairage reprises de l\'ancien classeur Excel (salon figé).');
-    if (isN_(o.consigneFroid)) C.qualite.push('Consigne de rafraîchissement du salon : ' + fr_(o.consigneFroid, 1) + ' °C. Les DJF sont comptés au-dessus de cette température (au lieu de ' + fr_(P.seuilDJF, 0) + ' °C pour les autres salons).');
-    if (s.djuForces !== '') C.qualite.push('DJU forcés à ' + fr_(s.djuForces, 1) + ' (calculés : ' + fr_(o.djuCalcules, 1) + ').');
+    if (o.negatifs) C.qualite.push(o.negatifs + ' ligne(s) négative(s) : index à vérifier.');
+    if (o.jours && o.joursMeteo < o.jours) C.qualite.push('Météo sur ' + o.joursMeteo + ' / ' + o.jours + ' jours.');
+    if (t.nonRelies && t.nonRelies.length) C.qualite.push('Halls sans relevé de température : ' + t.nonRelies.map(function (x) { return h_(x); }).join(', ') + '.');
+    if (s.fige === 'OUI') C.qualite.push('Valeurs reprises de l\'ancien classeur Excel.');
+    if (isN_(o.consigneFroid)) C.qualite.push('Consigne de rafraîchissement ' + fr_(o.consigneFroid, 1) + ' °C (seuil des DJF, au lieu de ' + fr_(P.seuilDJF, 0) + ' °C).');
+    if (s.djuForces !== '') C.qualite.push('DJU forcés à ' + fr_(s.djuForces, 1) + ' (calculés ' + fr_(o.djuCalcules, 1) + ').');
     var manq = R.jours.filter(function (j) { return !j.site; }).length;
-    if (manq) C.qualite.push('Consommation du site absente de Conso_Site pour ' + manq + ' jour(s) du salon.');
+    if (manq) C.qualite.push('Conso du site manquante sur ' + j_(manq) + '.');
     return C;
   }
 
@@ -628,7 +598,7 @@
     var add = function (lib, k) { var e = rsEcart_(A[k], B[k]); if (e !== null) t.push(lib + ' ' + pc_(e, true)); };
     add('électricité des halls', 'elec'); add('gaz', 'gaz'); add('surface louée', 'surface'); add('kWh/m²/jour', 'kwhM2Jour');
     if (!t.length) return '';
-    return 'Par rapport à l\'édition ' + B.an + ' (' + h_(B.salon) + ', ' + dfr_(B.debut) + ' au ' + dfr_(B.fin) + ') : ' + t.join(', ') + '.';
+    return 'Par rapport à ' + B.an + ' : ' + t.join(', ') + '.';
   }
   function rsHtml_(s, E) {
     var L = [rsVal_(s)].concat(E.map(rsVal_));
@@ -646,10 +616,9 @@
         var e = c[1] === 'tMoy' ? (isN_(A.tMoy) && isN_(B.tMoy) ? A.tMoy - B.tMoy : null) : rsEcart_(A[c[1]], B[c[1]]);
         return '<td>' + (e === null ? '' : (c[1] === 'tMoy' ? (e > 0 ? '+' : '') + fr_(e, 1) + ' °C' : pc_(e, true))) + '</td>';
       }).join('') + '</tr></table>';
-    h += '<p class="muted">Éditions retrouvées par le nom du salon. Ratios recalculés avec les mêmes formules pour toutes les années ' +
-      '(kWh/m²/jour sur élec halls + gaz, kWh/m²/DJU sur électricité pour le CVC + gaz). ' +
-      (L.some(function (x, i) { return i > 0 && x.fige; }) ? '* valeurs figées (reprises des classeurs des années précédentes ; électricité pour le CVC non relevée quand « — »). ' : '') +
-      'Élec parc et gaz : compteurs Enedis et GRDF du site sur les jours du salon ; quand plusieurs évènements ont lieu en même temps, le gaz est la part du salon (prorata des surfaces louées).</p>';
+    h += '<p class="muted">Éditions retrouvées par le nom du salon, ratios recalculés à l\'identique. ' +
+      (L.some(function (x, i) { return i > 0 && x.fige; }) ? '* Valeurs des anciens classeurs (« — » : non relevé). ' : '') +
+      'Gaz : part du salon si évènements simultanés.</p>';
     if (L.length >= 2) {
       var R2 = L.slice().reverse();
       h += img_(colonnes({ labels: R2.map(function (x) { return x.an; }), series: [{ name: 'kWh/m²/jour', color: CH.vert, values: R2.map(function (x) { return isN_(x.kwhM2Jour) ? r1_(x.kwhM2Jour, 2) : 0; }) }],
@@ -662,8 +631,8 @@
   function tco_(v) { return isN_(v) ? fr_(v, Math.abs(v) >= 10 ? 1 : 2) + ' t CO₂e' : '—'; }
   function carbonePhrase_(B) {
     if (!B || !B.ok) return '';
-    return 'Bilan carbone estimé à <b>' + tco_(B.total) + '</b>' + (isN_(B.kgM2) ? ' (' + fr_(B.kgM2, 2) + ' kg CO₂e par m² loué)' : '') +
-      (B.dechets.length ? ', dont ' + pc_(B.totalDechets / B.total) + ' liés aux ' + fr_(B.tonnes, 1) + ' t de déchets.' : ' (énergie seule, déchets non renseignés).');
+    return 'Bilan carbone : <b>' + tco_(B.total) + '</b>' + (isN_(B.kgM2) ? ' (' + fr_(B.kgM2, 2) + ' kg/m²)' : '') +
+      (B.dechets.length ? ', dont ' + pc_(B.totalDechets / B.total) + ' de déchets (' + fr_(B.tonnes, 1) + ' t).' : ', énergie seule.');
   }
   function carboneHtml_(R) {
     var B = R.carbone, P = R.P, h = '<h2>Bilan carbone</h2>';
@@ -709,11 +678,8 @@
     var parSrc = {}, ordre = [];
     B.dechets.forEach(function (x) { if (!x.src) return; if (!parSrc[x.src]) { parSrc[x.src] = []; ordre.push(x.src); } parSrc[x.src].push(x.lib); });
     var srcs = ordre.map(function (k) { return h_(parSrc[k].join(', ')) + ' : ' + h_(k); });
-    h += '<div class="muted">Estimation des émissions liées à l\'énergie consommée pendant le salon et au traitement des déchets collectés. ' +
-      'Électricité : ' + (B.elecSrc ? 'consommation des ' + h_(B.elecSrc) : 'non renseignée') + ', facteur ' + fr_(P.carboneElec, 4) + ' kg CO₂e/kWh (mix moyen France, ADEME). ' +
-      'Gaz : part du salon, facteur ' + fr_(P.carboneGaz, 4) + ' kg CO₂e/kWh PCS (ADEME). ' +
-      (B.dechets.length ? 'Déchets : tonnages du bilan du prestataire, facteurs de fin de vie ADEME (' + srcs.join(' ; ') + '). ' : '') +
-      'Hors transport des visiteurs et des exposants, montage des stands et restauration.</div>';
+    h += '<div class="muted">Facteurs ADEME : électricité ' + fr_(P.carboneElec, 4) + ' kg CO₂e/kWh' + (B.elecSrc ? ' (' + h_(B.elecSrc) + ')' : '') + ', gaz ' + fr_(P.carboneGaz, 4) + ' kg CO₂e/kWh PCS' +
+      (B.dechets.length ? ', déchets d\'après le bilan du prestataire (' + srcs.join(' ; ') + ')' : '') + '. Hors transports, montage et restauration.</div>';
     return h;
   }
 
@@ -765,19 +731,16 @@
     if (on('perf')) h += '<h2>Performance énergétique</h2>' + ul(C.perf) + img_(chartComp_(R));
     if (on('signature')) {
       var sg = chartSign_(R);
-      h += '<h2>Signature énergétique</h2><p>Chaque point est un salon : consommation d\'électricité pour le CVC + gaz de chauffage (kWh/m²/jour) selon la température extérieure moyenne pendant le salon. ' +
-        'La courbe en V montre la consommation attendue : elle monte par temps froid (chauffage) et par temps chaud (rafraîchissement). Un salon au-dessus de la courbe a consommé plus que prévu pour la météo de sa période.</p>' +
+      h += '<h2>Signature énergétique</h2><p>Chaque point est un salon : CVC + gaz (kWh/m²/jour) selon la température extérieure. La courbe en V donne la consommation attendue ; au-dessus, le salon a consommé plus que prévu.</p>' +
         (sg ? img_(sg) : '<p class="muted">Pas assez de salons mesurés pour tracer la signature énergétique.</p>');
     }
     if (on('editions') && R.editions && R.editions.length) h += rsHtml_(s, R.editions);
     if (on('carbone')) h += carboneHtml_(R);
     if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
-    h += chFin_('Rapport généré le ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) +
-      ' °C (météo station ' + h_(P.meteoStation) + '). Électricité parc = compteurs Enedis, gaz = compteurs GRDF du site (onglet Conso_Site)' +
-      (isN_(s.gazPart) ? ', réparti au prorata des surfaces louées entre les évènements présents le même jour' : '') + '. ' +
-      ((s.espaces || []).length ? 'Espaces partagés avec un autre évènement : consommation de leur TGBT et surface réparties au prorata des jours de présence (jours communs partagés à parts égales). ' : '') +
-      'Catégorie du salon d\'après la météo : hiver à partir de ' + fr_(P.seuilHiver, 1) + ' DJU/jour, été à partir de ' + fr_(P.seuilEte, 1) + ' DJF/jour, mi-saison entre les deux ; ou mode indiqué par l\'exploitant. ' +
-      'Températures : relevés Dalkia des halls loués. Interprétation calculée automatiquement à partir des données : à confirmer par l\'exploitant.');
+    h += chFin_('Rapport du ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) + ' °C (station ' + h_(P.meteoStation) + '). ' +
+      'Électricité : Enedis ; gaz : GRDF' + (isN_(s.gazPart) ? ', au prorata des surfaces entre évènements simultanés' : '') + '. ' +
+      'Catégorie : hiver dès ' + fr_(P.seuilHiver, 1) + ' DJU/jour, été dès ' + fr_(P.seuilEte, 1) + ' DJF/jour, sinon mi-saison. ' +
+      'Températures : relevés Dalkia. Interprétation automatique, à confirmer par l\'exploitant.');
     return { cover: cover, body: h };
   }
   function consoHtml_(R) {
@@ -790,8 +753,7 @@
         lg.map(function (x) {
           return '<tr' + (x.ici ? ' class="tot"' : '') + '><td class="l">' + h_(x.salon) + (x.ici ? ' (ce rapport)' : '') + '</td><td class="l">' + dcourt_(x.debut) + ' → ' + dcourt_(x.fin) +
             '</td><td>' + (x.ici ? '—' : x.jours) + '</td><td>' + fr_(x.surface, 0) + (x.sansGaz ? ' (sans gaz)' : '') + '</td></tr>';
-        }).join('') + '</table>' +
-        '<div class="muted">Gaz du site réparti chaque jour entre les évènements présents, au prorata des surfaces louées : ' + fr_(s.gaz) + ' MWh pour ce salon sur ' + fr_(s.gazSite) + ' MWh (' + pc_(s.gazPart) + ').</div>';
+        }).join('') + '</table>';
     }
     h += img_(chartRep_(R)) + img_(chartSite_(R));
     var pt = o.parTgbt || [];
@@ -804,7 +766,7 @@
         }).join('') +
         '<tr class="tot"><td class="l">Total</td><td>' + fr_(sum('elec'), 2) + '</td><td>' + fr_(sum('cvc'), 2) + '</td><td>' + fr_(sum('fm'), 2) +
         '</td><td>' + fr_(sum('ecl'), 2) + '</td><td>' + fr_(sum('autres'), 2) + '</td></tr></table>' +
-        '<div class="muted">MWh, d\'après les index TGBT saisis. Électricité pour le CVC : chauffage, ventilation et climatisation des halls ; force motrice : alimentation électrique des stands. Le gaz n\'est pas réparti par hall.</div>';
+        '<div class="muted">MWh, index TGBT. CVC : chauffage, ventilation, climatisation ; force motrice : stands.</div>';
     }
     return h;
   }
