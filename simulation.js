@@ -187,7 +187,8 @@
     // catégorie d'après la météo (mêmes seuils que les salons) ; le mode choisi la remplace
     var saison = djuJ >= P.seuilHiver && djuJ >= djfJ ? 'HIVER' : djfJ >= P.seuilEte ? 'ETE' : 'MI';
     var cat = f.mode || saison;
-    var avecCh = !f.mode || cat === 'HIVER', avecClim = !f.mode || cat === 'ETE';
+    // postes du modèle selon le mode (comme les salons : pas de chauffage en été ni en mi-saison, ni de rafraîchissement en mi-saison)
+    var avecCh = cat === 'HIVER', avecClim = cat === 'ETE' || (cat === 'HIVER' && !f.mode);
     var k = S / 1000;   // kWh/m² → MWh
     var tot = { socle: 0, ch: 0, clim: 0 };
     W.jours.forEach(function (j) {
@@ -318,7 +319,7 @@
   function scenarios(R) {
     var Bs = base(), P = B.params, f = R.f, J = R.W.jours.map(function (j) { return j.d; });
     var lst = [['normale', 'Normales'], ['froide', 'Année la plus froide'], ['chaude', 'Année la plus chaude']].concat(Bs.annees.slice().reverse().map(function (a) { return ['an:' + a, 'Météo ' + a]; }));
-    var k = R.S / 1000, avecCh = !f.mode || R.cat === 'HIVER', avecClim = !f.mode || R.cat === 'ETE';
+    var k = R.S / 1000, avecCh = R.avecCh, avecClim = R.avecClim;
     var rows = lst.map(function (s) {
       var W = meteoScenario(Object.assign({}, f, { meteo: s[0] }), J, P, R.seuil); if (W.err) return '';
       if (W.jours.some(function (j) { return j.manque; })) return '';
