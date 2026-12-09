@@ -418,8 +418,8 @@
       (s.espaces || []).forEach(function (E) {
         var tg = (o.parTgbt || []).filter(function (x) { return x.tgbt === E.tgbt; })[0];
         if (!tg || !tg.partage) return;
-        C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : <b>' + pc_(E.ratio) + '</b> du ' + h_(E.tgbt) +
-          ' (' + fr_(tg.elec) + ' sur ' + fr_(tg.partage.mesure) + ' MWh), au prorata des jours de présence.');
+        C.conso.push('Espace partagé avec ' + E.avec.map(function (z) { return '<b>' + h_(z.salon) + '</b>'; }).join(', ') + ' (' + h_(E.halls.join(', ')) + ') : <b>' + pc_(E.ratio) + '</b> pour ce salon (' + fr_(tg.elec) + ' sur ' + fr_(tg.partage.mesure) + ' MWh, ' + h_(E.tgbt) +
+          '), au prorata des jours de présence.');
       });
       Object.keys(o.froid || {}).forEach(function (k) {
         var f = o.froid[k], autres = f.avec.filter(function (n) { return n !== s.salon; });
@@ -440,7 +440,7 @@
         : R.cat === 'HIVER' ? fr_(o.prevX ? o.prevX.dju : o.djuJour) + ' DJU/jour'
         : R.cat === 'ETE' ? fr_(o.prevX ? o.prevX.djf : o.djfJour) + ' DJF/jour' : 'ni chauffage ni rafraîchissement';
       var expl = { HIVER: 'indicateur CVC + gaz par m² et par DJU', ETE: 'halls climatisés, indicateur électricité CVC par m² et par jour', MI: 'ventilation / freecooling, indicateur CVC + gaz par m² et par jour' }[R.cat];
-      C.perf.push('Catégorie <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b> (' + pourquoi + ') : ' + expl + '.');
+      C.perf.push('Catégorie <b>' + h_(CAT.long.charAt(0).toLowerCase() + CAT.long.slice(1)) + '</b>, ' + pourquoi + ' : ' + expl + '.');
     }
     if (CAT && isN_(pf.v)) {
       var plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison' }[R.cat];
