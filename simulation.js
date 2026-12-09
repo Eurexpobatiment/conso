@@ -196,10 +196,10 @@
     });
     var prevModele = tot.socle + tot.ch + tot.clim, prev = prevModele, meth = { type: 'modele' };
     // été et mi-saison : la clim dépend surtout du salon (apports internes, consigne), pas des DJF ; le modèle se trompe.
-    // On part de la conso mesurée par m² et par jour : édition précédente (même mode), sinon médiane des salons mesurés du même mode.
+    // On part de la conso mesurée par m² et par jour : édition précédente (si elle n'était pas chauffée), sinon médiane des salons mesurés du même mode.
     var C0 = listeComp({ f: f, S: S, cat: cat });
     if (cat !== 'HIVER') {
-      var ed = C0.ed && C0.ed.ind.categorie === cat ? C0.ed : null, rat = '', med0 = Bs.ratioCat[cat];
+      var ed = C0.ed && C0.ed.ind.categorie && C0.ed.ind.categorie !== 'HIVER' ? C0.ed : null, rat = '', med0 = Bs.ratioCat[cat];
       if (ed) { rat = ed.ind.cvcGaz * 1000 / ed.ind.surfaceLouee / ed.ind.jours; meth = { type: 'edition', ed: ed, r: rat }; }
       else if (med0 && isNum(med0.r)) { rat = med0.r; meth = { type: 'mediane', r: rat, n: med0.n }; }
       if (isNum(rat)) {
