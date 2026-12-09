@@ -463,8 +463,7 @@
       if (!etat) { if (o.ecart > 0.2) etat = 1; else if (o.ecart < -0.2) etat = -1; }
     }
     // ---- Synthèse
-    if (s.fin >= auj || o.lignesIncompletes)
-      C.synthese.push('<i>Provisoire : ' + (s.fin >= auj ? 'salon en cours' : 'index TGBT incomplets') + '.</i>');
+    if (s.fin >= auj) C.synthese.push('<i>Provisoire : salon en cours.</i>');
     C.synthese.push(j_(o.jours) + ', ' + fr_(o.surfaceLouee, 0) + ' m²' +
       (R.ext.length ? ', extérieur ' + fr_(R.extMoy) + ' °C' : '') + (t.nVal ? ', halls ' + fr_(t.moy) + ' °C' : '') + (o.cvcGaz > 0 ? ', CVC + gaz ' + fr_(o.cvcGaz) + ' MWh' : '') + '.');
     var cons = etat === 1 ? 'Consommation <b>supérieure à l\'habitude</b>' : etat === -1 ? 'Consommation <b>inférieure à l\'habitude</b>' : connu ? 'Consommation dans la norme' : '';
@@ -472,7 +471,6 @@
     else if (cons) C.synthese.push(cons + '.');
     // ---- Fiabilité
     if (!o.lignesSaisies) C.qualite.push('Aucun index TGBT saisi.');
-    if (o.lignesIncompletes) C.qualite.push(o.lignesIncompletes + ' ligne(s) TGBT incomplète(s).');
     var usg = o.cvc + o.fm + o.ecl;
     if (usg > o.elec * 1.02) C.qualite.push('Usages CVC + stands + éclairage (' + fr_(usg) + ' MWh) supérieurs au total des halls (' + fr_(o.elec) + ' MWh).');
     if (n0_(s.elecParc) > 0 && Math.max(o.elec, usg) > n0_(s.elecParc) * 1.05) {
