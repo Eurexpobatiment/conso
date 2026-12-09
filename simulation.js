@@ -228,6 +228,9 @@
     if (cat === 'HIVER' && isNum(Bs.elecCvcHiver)) { gaz = Math.max(0, prev - Bs.elecCvcHiver * S * n / 1000) * fracGaz; elecCvcSrc = 'mesure'; }
     else gaz = tot.ch * Bs.partGaz * fracGaz;
     var elecCvc = prev - gaz;
+    // clim : élec CVC = auxiliaires (comme en hiver, ventilation, pompes…) + groupes froid ; estimation, les TGBT ne les séparent pas
+    var froidAux = cat === 'ETE' && isNum(Bs.elecCvcHiver) ? { aux: Math.min(elecCvc, Bs.elecCvcHiver * S * n / 1000) } : null;
+    if (froidAux) froidAux.froid = elecCvc - froidAux.aux;
     var autres = isNum(Bs.autresJ) ? Bs.autresJ * S * n / 1000 : '';
     var elecHalls = elecCvc + (isNum(autres) ? autres : 0);
     var montJ = isNum(f.montage) && f.montage > 0 ? f.montage : 0;
@@ -236,7 +239,7 @@
     var co2 = (elecHalls + montElec) * P.carboneElec + gaz * P.carboneGaz;   // MWh × kg/kWh = t
     var ecm = meth.type === 'modele' ? Mo.ecartMedian : '';
     var cout = (isNum(f.prixE) ? (elecHalls + montElec) * f.prixE : 0) + (isNum(f.prixG) ? gaz * f.prixG : 0);
-    var R = { elecCvcSrc: elecCvcSrc, prevModele: prevModele, meth: meth, avecCh: avecCh, avecClim: avecClim, f: f, S: S, n: n, W: W, djuJ: djuJ, djfJ: djfJ, tMoy: nT ? sT / nT : '', saison: saison, cat: cat, tot: tot, prev: prev, gaz: gaz, elecCvc: elecCvc,
+    var R = { froidAux: froidAux, elecCvcSrc: elecCvcSrc, prevModele: prevModele, meth: meth, avecCh: avecCh, avecClim: avecClim, f: f, S: S, n: n, W: W, djuJ: djuJ, djfJ: djfJ, tMoy: nT ? sT / nT : '', saison: saison, cat: cat, tot: tot, prev: prev, gaz: gaz, elecCvc: elecCvc,
       autres: autres, total: total, co2: co2, ecm: ecm, montJ: montJ, montElec: montElec, cout: cout, Mo: Mo, seuil: seuil, fracGaz: fracGaz };
     R.comp = C0;
     R.edCorr = R.comp.ed ? corrige(R.comp.ed, R) : '';
@@ -273,7 +276,8 @@
     // même total, découpé de deux façons : par poste (à quoi sert l'énergie) et par énergie (gaz ou électricité)
     var Poste = [['Socle' + mu('ventilation, pompes, auxiliaires'), mw(R.tot.socle)], ['Chauffage', mw(R.tot.ch)], ['Rafraîchissement', mw(R.tot.clim)], totCvc];
     var Energie = [['Gaz' + mu('chaudières et rooftops du hall 7'), mw(R.gaz) + (R.fracGaz === 0 ? '<div class="muted" style="font-weight:400;font-size:12px">halls 4.2 / 4.3 : chauffage électrique</div>' : R.fracGaz < 1 ? '<div class="muted" style="font-weight:400;font-size:12px">hors halls 4.2 / 4.3 (électriques)</div>' : '')],
-      ['Électricité CVC' + mu(R.elecCvcSrc === 'mesure' ? 'ventilation, pompes, rooftops… (mesurée sur les salons chauffés)' : 'socle + chauffage et rafraîchissement électriques'), mw(R.elecCvc)], totCvc];
+      ['Électricité CVC' + mu(R.elecCvcSrc === 'mesure' ? 'ventilation, pompes, rooftops… (mesurée sur les salons chauffés)' : R.froidAux ? 'auxiliaires + groupes froid' : 'socle + chauffage et rafraîchissement électriques'), mw(R.elecCvc) +
+        (R.froidAux ? '<div class="muted" style="font-weight:400;font-size:12px">dont auxiliaires ≈ ' + mw(R.froidAux.aux) + ' (comme en chauffage : ' + fmt(Bs.elecCvcHiver, 3) + ' kWh/m²/j)<br>dont groupes froid ≈ ' + mw(R.froidAux.froid) + ' (estimation)</div>' : '')], totCvc];
     var Elec = [['Électricité CVC', mw(R.elecCvc)], ['Autres usages élec' + mu('force motrice, éclairage, autres'), mw(R.autres)],
       ['= Électricité des halls', '<b>' + mw(R.elecCvc + (isNum(R.autres) ? R.autres : 0)) + '</b>']];
     if (R.montJ) Elec.push(['Montage / démontage' + mu(fmt(R.montJ, 0) + ' j, élec hors CVC'), mw(R.montElec)]);
