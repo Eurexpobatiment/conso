@@ -405,12 +405,11 @@
     if (parc + gazSite > 0) C.conso.push('Parc : <b>' + fr_(parc + gazSite) + ' MWh</b> (électricité ' + fr_(parc) + ' + gaz ' + fr_(gazSite) + '), soit ' + fr_((parc + gazSite) / o.jours) + ' MWh/jour' +
       (sim.length ? ', tous évènements confondus' : '') + '.');
     if (sim.length) {
-      var noms = 'En même temps : ' + sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + j_(x.jours) + ', ' + fr_(x.surface, 0) + ' m²' + (x.sansGaz ? ', sans gaz' : '') + ')'; }).join(', ') + '.';
-      if (s.sansGaz) C.conso.push(noms);
-      else if (partage) C.conso.push(noms + ' Gaz réparti au prorata des surfaces : <b>' + fr_(gaz) + ' MWh</b> pour ce salon (' + pc_(s.gazPart) + ' du site).');
+      var noms = 'En même temps : ' + sim.map(function (x) { return '<b>' + h_(x.salon) + '</b> (' + j_(x.jours) + ', ' + fr_(x.surface, 0) + ' m²' + (x.sansGaz ? ', sans chauffage gaz' : '') + ')'; }).join(', ') + '.';
+      if (partage) C.conso.push(noms + ' Gaz réparti (chaufferie / hall 7 au prorata des surfaces chauffées au gaz (hors halls 4.2 / 4.3), cuisines / ateliers / bureaux au prorata des surfaces louées) : <b>' + fr_(gaz) + ' MWh</b> pour ce salon (' + pc_(s.gazPart) + ' du site).');
       else C.conso.push(noms + ' Gaz non réparti (saisie manuelle ou surface manquante) : compté en entier.');
     }
-    if (s.sansGaz) C.conso.push('Halls 4.2 / 4.3 chauffés à l\'électricité : pas de gaz affecté à ce salon.');
+    if (s.sansGaz) C.conso.push('Halls 4.2 / 4.3 chauffés à l\'électricité : pas de gaz de chauffage ; seule la part cuisines / ateliers / bureaux est affectée à ce salon (' + fr_(gaz) + ' MWh).');
     var usages = o.cvc + o.fm + o.ecl;
     if (o.elec > 0 || usages > 0) {
       if (o.elec > 0) C.conso.push('Halls loués (TGBT) : <b>' + fr_(o.elec) + ' MWh</b>' + (parc > 0 ? ' (' + pc_(o.elec / parc) + ' du parc)' : '') +
@@ -702,7 +701,7 @@
       [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
       [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
-      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (GRDF, tout le site sur les jours du salon) · part de l\'évènement : ' + (s.sansGaz ? '0 MWh (halls chauffés à l\'électricité)' : fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : ''))],
+      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (GRDF, tout le site sur les jours du salon) · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
       [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (chaudières + rooftops, tout le site)'],
       [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (tout le site)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
@@ -739,7 +738,7 @@
     if (on('carbone')) h += carboneHtml_(R);
     if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
     h += chFin_('Rapport du ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) + ' °C (station ' + h_(P.meteoStation) + '). ' +
-      'Électricité : Enedis ; gaz : GRDF' + (isN_(s.gazPart) ? ', au prorata des surfaces entre évènements simultanés' : '') + '. ' +
+      'Électricité : Enedis ; gaz : GRDF' + (isN_(s.gazPart) ? ', réparti entre évènements simultanés : chaufferie / hall 7 au prorata des surfaces chauffées au gaz (hors halls 4.2 / 4.3), cuisines / ateliers / bureaux au prorata des surfaces louées' : '') + '. ' +
       'Catégorie : hiver dès ' + fr_(P.seuilHiver, 1) + ' DJU/jour, été dès ' + fr_(P.seuilEte, 1) + ' DJF/jour, sinon mi-saison. ' +
       'Températures : relevés Dalkia. Interprétation automatique, à confirmer par l\'exploitant.');
     return { cover: cover, body: h };
@@ -753,7 +752,7 @@
       h += '<table><tr><th class="l">Évènements en même temps</th><th class="l">Dates</th><th>Jours en commun</th><th>Surface louée (m²)</th></tr>' +
         lg.map(function (x) {
           return '<tr' + (x.ici ? ' class="tot"' : '') + '><td class="l">' + h_(x.salon) + (x.ici ? ' (ce rapport)' : '') + '</td><td class="l">' + dcourt_(x.debut) + ' → ' + dcourt_(x.fin) +
-            '</td><td>' + (x.ici ? '—' : x.jours) + '</td><td>' + fr_(x.surface, 0) + (x.sansGaz ? ' (sans gaz)' : '') + '</td></tr>';
+            '</td><td>' + (x.ici ? '—' : x.jours) + '</td><td>' + fr_(x.surface, 0) + (x.sansGaz ? ' (sans chauffage gaz)' : '') + '</td></tr>';
         }).join('') + '</table>';
     }
     h += img_(chartRep_(R)) + img_(chartSite_(R));
@@ -911,7 +910,7 @@
           '</td><td>' + pvFr_(s.elecParc === '' ? null : s.elecParc, 1) + '</td><td>' + pvFr_(s.gaz === '' ? null : s.gaz, 1) + '</td><td>' + (o.perf && o.perf.cat && typeof o.perf.v === 'number' ? pvFr_(o.perf.v, 3) + ' ' + M.CATEGORIES[o.perf.cat].unite : 'n.s.') + '</td></tr>';
       });
       h += '</table><p class="muted">Jours : jours de l\'évènement ' + (R.d0 ? 'dans la période' : 'dans le mois') + ' (/ durée totale s\'il en déborde). Élec halls et électricité pour le CVC : index des TGBT relevés avant / après l\'évènement. ' +
-        'Élec parc et gaz : compteurs Enedis et GRDF du site sur les jours de l\'évènement (élec parc comptée pour chaque évènement s\'ils se chevauchent ; gaz réparti entre eux au prorata des surfaces louées).</p>';
+        'Élec parc et gaz : compteurs Enedis et GRDF du site sur les jours de l\'évènement (élec parc comptée pour chaque évènement s\'ils se chevauchent ; gaz réparti entre eux : chaufferie / hall 7 au prorata des surfaces chauffées au gaz (hors halls 4.2 / 4.3), cuisines / ateliers / bureaux au prorata des surfaces louées).</p>';
     }
     return h;
   }

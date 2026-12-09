@@ -260,7 +260,8 @@
 
   /* ---------- Gaz partagé entre évènements simultanés ----------
    * Le gaz vient du compteur GRDF du site : quand plusieurs évènements ont lieu le même jour, le gaz de ce jour est
-   * réparti entre eux au prorata des surfaces louées. s.gazSite garde le gaz du site entier sur les jours de l'évènement,
+   * réparti entre eux : gros compteur (chaufferie + rooftops du hall 7) au prorata des surfaces chauffées au gaz (halls 4.2 / 4.3
+   * exclus), petit compteur (cuisines, ateliers, bureaux) au prorata de toute la surface louée. s.gazSite garde le gaz du site entier sur les jours de l'évènement,
    * s.gaz devient la part de l'évènement, s.simultanes liste les autres évènements présents en même temps.
    * Les valeurs de gaz saisies à la main (jours absents de Conso_Site) ne sont pas touchées. */
   function surfaceLouee_(s, hallsSurf) {
@@ -268,7 +269,8 @@
     var t = hs.reduce(function (a, h) { return a + (hallsSurf[h] || 0); }, 0);
     return t > 0 ? t : n0_(s.surface);
   }
-  /** Halls 4.2 et 4.3 : chauffés à l'électricité uniquement. Un évènement qui n'occupe que ces halls ne consomme pas de gaz. */
+  /** Halls 4.2 et 4.3 : chauffés à l'électricité uniquement. Un évènement qui n'occupe que ces halls n'a pas de gaz de chauffage
+   *  (seulement sa part du petit compteur : cuisines, ateliers, bureaux). */
   function sansGaz_(s) {
     var hs = s.halls ? s.halls.split(/\s*,\s*/).filter(String) : [];
     return hs.length > 0 && hs.every(function (h) { return /(^|\D)4\.[23](\D|$)/.test(h); });
@@ -391,19 +393,25 @@
       s.simultanes = autres.map(function (y) {
         return { id: y.s.id, salon: y.s.salon, debut: y.s.debut, fin: y.s.fin, surface: y.surf, sansGaz: y.sansGaz, jours: Math.min(x.b, y.b) - Math.max(x.a, y.a) + 1 };
       }).sort(function (p, q) { return p.debut < q.debut ? -1 : p.debut > q.debut ? 1 : 0; });
-      // halls 4.2 / 4.3 seuls : chauffage électrique, aucun gaz pour cet évènement (le gaz du site reste dans s.gazSite)
-      if (x.sansGaz) { s.gaz = 0; return; }
+      // Gaz total de l'évènement = part du gros compteur (chaufferie + rooftops du hall 7), au prorata des surfaces chauffées
+      // au gaz (m² des halls 4.2 / 4.3 exclus : chauffage électrique) + part du petit compteur (cuisines, ateliers, bureaux),
+      // au prorata de toute la surface louée (halls 4.2 / 4.3 compris, y compris pour un évènement qui n'occupe que ces halls).
+      if (x.sansGaz) { s.gaz = 0; s.gazExces = 0; }
       if (!s.gazDuSite || !(x.surf > 0)) return;
-      var part = 0, exces = 0, chSite = 0, roofSite = 0, avecGtc = 0;
+      var petit = 0, petitJ = {}, exJ = {}, exces = 0, chSite = 0, roofSite = 0, avecGtc = 0;
       for (var d = x.a; d <= x.b; d++) {
         var j = isoFromDayNum_(d), g = gJour[j];
         if (g === undefined) continue;
-        // totCh : surfaces chauffées au gaz (halls 4.2 / 4.3 exclus, chauffage électrique)
-        var sgx = x.sg.ch + x.sg.h7, tot = x.surf, totCh = sgx;
-        autres.forEach(function (y) { if (!y.sansGaz && y.a <= d && y.b >= d) { tot += y.surf; if (!y.mes) totCh += y.sg.ch + y.sg.h7; } });
+        // tot : toute la surface louée des évènements présents ; totCh : surfaces chauffées au gaz (halls 4.2 / 4.3 exclus)
+        var sgx = x.sansGaz ? 0 : x.sg.ch + x.sg.h7, tot = x.surf, totCh = sgx;
+        autres.forEach(function (y) { if (y.a <= d && y.b >= d) { tot += y.surf; if (!y.sansGaz && !y.mes) totCh += y.sg.ch + y.sg.h7; } });
         var ch = gazChaudJour_(P, j, g), detail = ch !== null;
         if (ch === null) { ch = g; s.gazSansDetail++; }
-        part += g * x.surf / tot;
+        var pj = Math.max(0, g - ch) * x.surf / tot, ex0 = exces;
+        petit += pj; petitJ[j] = pj;
+        chSite += ch;
+        s.gazExcesJours[j] = ch * x.surf / tot;
+        if (x.sansGaz) continue;
         if (!x.mes) {
           var rc = rCh[d];
           if (rc && detail) {
@@ -416,18 +424,23 @@
             roofSite += ch * (1 - r); avecGtc++;
           } else if (totCh > 0) exces += Math.max(0, ch - (mesJour[d] || 0)) * sgx / totCh;
         }
-        chSite += ch;
-        s.gazJours[j] = g * x.surf / tot;
-        s.gazExcesJours[j] = ch * x.surf / tot;
+        exJ[j] = exces - ex0;
       }
       s.gazChaudSite = Math.round(chSite * 1000) / 1000;   // gaz des chaudières sur les jours du salon (site entier)
       s.gazRooftopsSite = avecGtc ? Math.round(roofSite * 1000) / 1000 : '';   // rooftops du hall 7 sur les jours du salon (site entier)
       s.gazChaufUtilise = avecGtc > 0;
-      if (x.mes) exces = s.gazMesure;
-      s.gazExces = Math.round(exces * 1000) / 1000;        // part du salon dans le gaz des chaudières (ou gaz mesuré du hall 7)
-      if (!autres.length) return;
-      s.gaz = Math.round(part * 1000) / 1000;
-      s.gazPart = s.gazSite > 0 ? part / s.gazSite : '';
+      if (x.mes) {
+        exces = s.gazMesure;
+        Object.keys(petitJ).forEach(function (j) { exJ[j] = s.gazMesure / (x.b - x.a + 1); });
+      }
+      s.gazExces = x.sansGaz ? 0 : Math.round(exces * 1000) / 1000;   // part du salon dans le gaz des chaudières (ou gaz mesuré du hall 7)
+      s.gazPetit = Math.round(petit * 1000) / 1000;                   // part du salon dans le petit compteur (cuisines, ateliers, bureaux)
+      // évènement seul sur ses jours (hors halls 4.2 / 4.3 seuls) : tout le gaz du site lui reste affecté, comme avant
+      if (!autres.length && !x.sansGaz) return;
+      var gazEv = (x.sansGaz ? 0 : exces) + petit;
+      Object.keys(petitJ).forEach(function (j) { s.gazJours[j] = petitJ[j] + (x.sansGaz ? 0 : exJ[j] || 0); });
+      s.gaz = Math.round(gazEv * 1000) / 1000;
+      s.gazPart = s.gazSite > 0 ? gazEv / s.gazSite : '';
     });
     return salons;
   }
