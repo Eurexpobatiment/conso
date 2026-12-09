@@ -232,7 +232,7 @@
     var totCvc = ['= Total CVC + gaz', '<b>' + mw(R.prev) + '</b>'];
     // même total, découpé de deux façons : par poste (à quoi sert l'énergie) et par énergie (gaz ou électricité)
     var Poste = [['Socle' + mu('ventilation, pompes, auxiliaires'), mw(R.tot.socle)], ['Chauffage', mw(R.tot.ch)], ['Rafraîchissement', mw(R.tot.clim)], totCvc];
-    var Energie = [['Gaz' + mu('chaudières et rooftops du hall 7'), mw(R.gaz) + (R.fracGaz === 0 ? mu('halls 4.2 / 4.3 chauffés à l\'électricité') : R.fracGaz < 1 ? mu('sauf halls 4.2 / 4.3, chauffés à l\'électricité') : '')],
+    var Energie = [['Gaz' + mu('chaudières et rooftops du hall 7'), mw(R.gaz) + (R.fracGaz === 0 ? '<div class="muted" style="font-weight:400;font-size:12px">halls 4.2 / 4.3 : chauffage électrique</div>' : R.fracGaz < 1 ? '<div class="muted" style="font-weight:400;font-size:12px">hors halls 4.2 / 4.3 (électriques)</div>' : '')],
       ['Électricité CVC' + mu('socle + chauffage et rafraîchissement électriques'), mw(R.elecCvc)], totCvc];
     var Elec = [['Électricité CVC', mw(R.elecCvc)], ['Autres usages élec' + mu('force motrice, éclairage, autres'), mw(R.autres)],
       ['= Électricité des halls', '<b>' + mw(R.elecCvc + (isNum(R.autres) ? R.autres : 0)) + '</b>']];
