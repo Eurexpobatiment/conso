@@ -701,7 +701,7 @@
       [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
       [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
-      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (GRDF, tout le site sur les jours du salon) · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
+      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (somme des deux compteurs GRDF, tout le site sur les jours du salon) · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
       [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (compteur GRDF, chaudières + rooftops, tout le site)'],
       [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (compteur GRDF, tout le site)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
