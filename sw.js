@@ -1,8 +1,8 @@
 /* Service worker de la version Firebase : garde l'écran de l'appli et les modules Firebase sur l'appareil.
    Les données sont gardées par Firebase (copie locale), pas ici. */
-var CACHE = 'conso-fb-v107';
+var CACHE = 'conso-fb-v108';
 var FBV = '10.14.1';
-var SHELL = ['./', 'index.html', 'metier.js', 'pv-eau.js', 'donnees.js', 'plan-r0.js', 'rapports.js', 'ebms-salons.js', 'simulation.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+var SHELL = ['./', 'index.html', 'metier.js', 'pv-eau.js', 'donnees.js', 'plan-r0.js', 'rapports.js', 'ebms-salons.js', 'simulation.js', 'sauvegarde.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://www.gstatic.com/firebasejs/' + FBV + '/firebase-app.js',
   'https://www.gstatic.com/firebasejs/' + FBV + '/firebase-auth.js',
   'https://www.gstatic.com/firebasejs/' + FBV + '/firebase-firestore.js',

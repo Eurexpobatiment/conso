@@ -15,6 +15,7 @@
 <script src="rapports.js"></script>
 <script src="ebms-salons.js"></script>
 <script src="simulation.js"></script>
+<script src="sauvegarde.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function(){});</script>
 <style>
 :root{
@@ -237,7 +238,7 @@ body.ro #pSalon .form .cap{display:none}
       <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span id="siteTot" style="margin-left:auto"></span></div>
       <div class="chartbox" id="chSite"></div>
     </div>
-    <div class="row" style="margin:6px 0 8px"><h2 style="margin:0">Récapitulatif</h2><span class="spacer"></span><button class="btn sm" id="btnCsv">Exporter CSV</button></div>
+    <div class="row" style="margin:6px 0 8px"><h2 style="margin:0">Récapitulatif</h2><span class="spacer"></span><button class="btn sm" id="btnCsv">Exporter CSV</button><button class="btn sm" id="btnSauv" title="Télécharger toutes les données de l'appli dans un classeur Excel" onclick="CONSO_SAUVEGARDE(this)" style="margin-left:6px">💾 Sauvegarde Excel</button></div>
     <div class="tablewrap" id="recap"></div>
   </section>
 
