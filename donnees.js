@@ -351,14 +351,16 @@
     /* Gaz par compteur GRDF (VSA) : { 'AAAA-MM-JJ': [chaudières, bureaux-ateliers-cuisines] } en MWh, fusionné avec l'existant */
     saveGazCompteurs: function (jours) {
       return prets().then(function () {
-        var G = Object.assign({}, (D.params && D.params.GazCompteurs) || {});
+        var G = Object.assign({}, (D.params && D.params.GazCompteurs) || {}), S = Object.assign({}, (D.params && D.params.SiteVSA) || {});
         Object.keys(jours || {}).forEach(function (d) {
           if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
           var v = jours[d] || [], old = G[d] || [null, null];
           var f = function (x, o) { return typeof x === 'number' && isFinite(x) ? Math.round(x * 1000) / 1000 : (o === undefined ? null : o); };
           G[d] = [f(v[0], old[0]), f(v[1], old[1])];
+          /* jour saisi à la main : il remplace aussi le gaz du site (et lève l'« en attente » d'un import VSA) */
+          if (typeof G[d][0] === 'number' && typeof G[d][1] === 'number') { var o = Object.assign({}, S[d] || {}); o.g = G[d].slice(); delete o.gAttente; S[d] = o; }
         });
-        var np = Object.assign({}, D.params, { GazCompteurs: G });
+        var np = Object.assign({}, D.params, { GazCompteurs: G, SiteVSA: S });
         return reglage(function () { return F.setDoc(F.doc(db, 'ConsoConfig', 'params'), { p: np }); }).then(function () { D.params = np; });
       }).then(bootstrap);
     },
