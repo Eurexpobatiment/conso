@@ -364,10 +364,14 @@ body.ro #pSalon .form .cap{display:none}
 <p class="muted small" style="margin-top:0">Au cas où : importer ici un export Excel « Planning réservations » d'EBMS (un ou plusieurs trimestres) pour créer les salons qui manquent et mettre à jour leurs dates. En temps normal, c'est proposé dans l'appli Équipe après chaque import du Planning EBMS. Le planning de l'appli Équipe n'est pas modifié par cet import.</p>
 <div class="row" style="margin-top:8px"><input type="file" id="ebFile" accept=".xlsx,.xlsm,.xls" multiple style="flex:1;min-width:200px"><button class="btn sm primary" id="ebBtn">Analyser</button></div>
 <div id="ebRes" style="margin-top:10px"></div></div>
-<div class="card"><h2>Import VSA (consommations du site)</h2>
-<p class="muted small" style="margin-top:0">Dans VSA (Analyser &gt; Explorateur multi-points), ouvrir l'analyse avec les 2 compteurs Enedis et les 2 compteurs GRDF « energy », vue <b>Au plus fin</b>, choisir la période, puis menu ☰ du graphique &gt; <b>Télécharger au format Excel</b> (ou CSV) et déposer le fichier ici. Règles appliquées : électricité au jour de consommation ; gaz du jour J = relevé GRDF daté J+1 (il couvre la veille) ; gaz en attente tant que VSA n'a pas publié J+1 (un import ne vide jamais un gaz déjà enregistré). Rien n'est enregistré avant validation.</p>
+<div class="card"><h2>Import VSA (électricité du site)</h2>
+<p class="muted small" style="margin-top:0">Dans VSA (Analyser &gt; Explorateur multi-points), ouvrir l'analyse avec les 2 compteurs Enedis, vue <b>Au plus fin</b>, choisir la période, puis menu ☰ du graphique &gt; <b>Télécharger au format Excel</b> (ou CSV) et déposer le fichier ici. Électricité au jour de consommation. Le gaz d'un export VSA est ignoré : il vient de l'import GRDF ci-dessous. Rien n'est enregistré avant validation.</p>
 <div class="row" style="margin-top:8px"><input type="file" id="vsaFile" accept=".xlsx,.xls,.csv" style="flex:1;min-width:200px"><button class="btn sm primary" id="vsaBtn">Analyser</button></div>
 <div id="vsaRes" style="margin-top:10px"></div></div>
+<div class="card"><h2>Import GRDF (gaz du site)</h2>
+<p class="muted small" style="margin-top:0">Sur monespace.grdf.fr (Entreprises), <b>Télécharger</b> les données détaillées des 2 PCE (GI068691 chaudières + rooftops hall 7, GI068690 ateliers / bureaux / cuisines) dans un même export Excel, puis déposer le fichier ici. Chaque ligne est une journée gazière GRDF (6 h → 6 h le lendemain), prise à sa date, sans décalage. Un jour n'est enregistré que si les 2 compteurs sont mesurés ; un gaz déjà enregistré n'est jamais vidé. Rien n'est enregistré avant validation.</p>
+<div class="row" style="margin-top:8px"><input type="file" id="grdfFile" accept=".xlsx,.xls,.csv" style="flex:1;min-width:200px"><button class="btn sm primary" id="grdfBtn">Analyser</button></div>
+<div id="grdfRes" style="margin-top:10px"></div></div>
 <div class="card"><h2>Charte des rapports PDF</h2>
 <div class="small" id="chEtat">—</div>
 <div class="row" style="margin-top:8px"><input type="file" id="chFile" accept=".pptx,.png,.jpg,.jpeg" style="flex:1;min-width:200px"><select id="chRole" style="width:auto"><option value="photo">Image : photo</option><option value="logo">Image : logo</option></select><button class="btn sm primary" id="chBtn">Importer</button></div>
@@ -1578,7 +1582,7 @@ function vsaAnalyser(){
     ['e1','e2'].forEach(function(k){Object.keys(V[k]||{}).forEach(function(d){dates[d]=1})});
     var gDates=Object.keys(Object.assign({},V.gb||{},V.gs||{})).sort();
     gDates.forEach(function(d){dates[vsaAddJ(d,-1)]=1});
-    var avecGaz=!!(V.gb&&V.gs),dernG=gDates[gDates.length-1];
+    var avecGaz=false,dernG=gDates[gDates.length-1];   // gaz : import GRDF (journées gazières à leur date)
     Object.keys(dates).sort().forEach(function(d){
       var x={},e1=(V.e1||{})[d],e2=(V.e2||{})[d],ok=false;
       if(isNum(e1)&&isNum(e2)){x.e=[e1,e2];ok=true}
@@ -1596,7 +1600,7 @@ function vsaAnalyser(){
       J[d]=x;lignes.push({d:d,avE:avE,apE:apE,avG:avG,apG:apG,chE:chE,chG:chG,att:x.g===null});
     });
     VSAP=J;
-    var n=lignes.length,rest=gDates.length?'Gaz : relevés VSA jusqu\'au '+dfr(dernG)+', donc gaz connu jusqu\'au '+dfr(vsaAddJ(dernG,-1))+'.':'Pas de gaz dans le fichier.';
+    var n=lignes.length,rest=gDates.length?'Gaz du fichier ignoré (import GRDF).':'';
     var u='Unités lues : '+Object.keys(L.u).map(function(k){return {e1:'Enedis 1712',e2:'Enedis 9098',gb:'GI068691',gs:'GI068690'}[k]+' '+L.u[k]}).join(', ')+'.';
     if(!n){$('vsaRes').innerHTML='<div class="banner info">Rien à changer : l\'appli a déjà ces valeurs. '+esc(rest)+'</div>';return}
     var td=function(a,b,ch){return '<td class="num">'+(ch?'<span class="muted">'+fmt(a,2)+'</span> → <b>'+(b==null?'en attente':fmt(b,2))+'</b>':fmt(b,2))+'</td>'};
@@ -1613,6 +1617,73 @@ function vsaEnregistrer(){
   .catch(function(e){toast(errMsg(e),1);if($('vsaOk'))$('vsaOk').disabled=false});
 }
 $('vsaBtn').onclick=vsaAnalyser;
+
+/* ============ Import GRDF (Réglages) : gaz du site par compteur, d'après l'export « Données détaillées » de monespace.grdf.fr ============
+   Colonnes lues : N° PCE, Date de relevé (= journée gazière, 6 h → 6 h), Energie consommée (kWh), Qualification du relevé.
+   GI068691 = chaudières + rooftops hall 7 ; GI068690 = ateliers, bureaux, cuisines. Enregistré en MWh, à la date GRDF. */
+var GRDFP=null;
+function grdfLire(rows){
+  var hi=-1,c={};
+  for(var i=0;i<Math.min(rows.length,40)&&hi<0;i++){
+    var r=(rows[i]||[]).map(function(h){return String(h==null?'':h).trim()}),x={};
+    r.forEach(function(h,j){
+      if(/^n°?\s*pce/i.test(h))x.pce=j;
+      else if(/date\s*de\s*relev/i.test(h)||/^date$/i.test(h))x.d=j;
+      else if(/energie|énergie/i.test(h)&&/kwh/i.test(h))x.k=j;
+      else if(/qualification/i.test(h))x.q=j;
+    });
+    if(x.pce!=null&&x.d!=null&&x.k!=null){hi=i;c=x}
+  }
+  if(hi<0)throw new Error('Colonnes GRDF introuvables (N° PCE, Date de relevé, Energie consommée (kWh)).');
+  var out={gb:{},gs:{}},manq=0;
+  for(var r=hi+1;r<rows.length;r++){
+    var row=rows[r]||[],p=String(row[c.pce]==null?'':row[c.pce]).replace(/\s/g,'').toUpperCase(),d=vsaDate(row[c.d]),v=vsaNum(row[c.k]);
+    var k=p==='GI068691'?'gb':p==='GI068690'?'gs':'';if(!k||!d)continue;
+    var q=c.q!=null?String(row[c.q]||''):'';
+    if(v===null||/absence/i.test(q)){manq++;continue}
+    out[k][d]=v/1000;
+  }
+  return {v:out,manq:manq};
+}
+function grdfAnalyser(){
+  var f=($('grdfFile').files||[])[0];
+  if(!f){toast('Choisir d\'abord un export GRDF (.xlsx)',1);return}
+  $('grdfBtn').disabled=true;$('grdfRes').innerHTML='<div class="small muted">Lecture…</div>';
+  var csv=/\.(csv|txt)$/i.test(f.name);
+  (csv?f.text().then(function(t){return {t:t}}):ebXlsx().then(function(){return f.arrayBuffer()}).then(function(buf){return {b:buf}})).then(function(src){
+    var rows;
+    if(src.t!=null)rows=vsaCsv(src.t);
+    else{var wb=XLSX.read(src.b,{cellDates:false});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
+    var L=grdfLire(rows),V=L.v,nb=Object.keys(V.gb).length,ns=Object.keys(V.gs).length;
+    if(!nb&&!ns)throw new Error('Aucune donnée des compteurs GI068691 / GI068690 dans le fichier.');
+    var site={};((CONSO_FB.D.srv&&CONSO_FB.D.srv.site)||[]).forEach(function(r){site[r.d]=r});
+    var G=(CONSO_FB.D.params&&CONSO_FB.D.params.GazCompteurs)||{};
+    var J={},lignes=[],seul=0,ds=Object.keys(Object.assign({},V.gb,V.gs)).sort();
+    ds.forEach(function(d){
+      var b=V.gb[d],sm=V.gs[d];
+      if(!isNum(b)||!isNum(sm)){seul++;return}
+      var avG=(site[d]||{}).g,apG=Math.round((b+sm)*1000)/1000,gOld=G[d];
+      var chG=!(isNum(avG)&&Math.abs(avG-apG)<0.002),chD=!(gOld&&isNum(gOld[0])&&isNum(gOld[1])&&Math.abs(gOld[0]-b)<0.002&&Math.abs(gOld[1]-sm)<0.002);
+      if(!chG&&!chD)return;
+      J[d]={g:[b,sm]};lignes.push({d:d,avG:avG,apG:apG,b:b,sm:sm,chG:chG});
+    });
+    GRDFP=J;
+    var info='Fichier : '+dfr(ds[0])+' → '+dfr(ds[ds.length-1])+' · GI068691 : '+nb+' j, GI068690 : '+ns+' j'+(seul?' · '+seul+' jour(s) avec un seul compteur, ignoré(s)':'')+(L.manq?' · '+L.manq+' ligne(s) sans donnée':'')+'.';
+    var n=lignes.length;
+    if(!n){$('grdfRes').innerHTML='<div class="banner info">Rien à changer : l\'appli a déjà ces valeurs. '+esc(info)+'</div>';return}
+    $('grdfRes').innerHTML='<div class="small muted">'+esc(info)+'</div><div class="tablewrap" style="max-height:340px;margin-top:6px"><table><thead><tr><th>Journée gazière</th><th class="num">Chaudières GI068691</th><th class="num">Bureaux GI068690</th><th class="num">Gaz site (MWh)</th></tr></thead><tbody>'+
+      lignes.map(function(l){return '<tr><td>'+dfr(l.d)+'</td><td class="num">'+fmt(l.b,2)+'</td><td class="num">'+fmt(l.sm,2)+'</td><td class="num">'+(l.chG?'<span class="muted">'+fmt(l.avG,2)+'</span> → <b>'+fmt(l.apG,2)+'</b>':fmt(l.apG,2))+'</td></tr>'}).join('')+
+      '</tbody></table></div><div class="row" style="margin-top:8px"><span class="small muted">'+n+' jour(s) à enregistrer.</span><span class="spacer"></span><button class="btn primary" id="grdfOk">Enregistrer</button></div>';
+    $('grdfOk').onclick=grdfEnregistrer;
+  }).catch(function(e){$('grdfRes').innerHTML='<div class="banner warn">'+esc(errMsg(e))+'</div>'}).then(function(){$('grdfBtn').disabled=false});
+}
+function grdfEnregistrer(){
+  if(!GRDFP)return;$('grdfOk').disabled=true;
+  run('saveSiteVSA',GRDFP).then(function(r){return run('getBootstrap').then(function(b){B=b;renderAll();
+    $('grdfRes').innerHTML='<div class="banner info">Enregistré : '+r.gaz+' journée(s) gazière(s). Les salons sont recalculés.</div>';GRDFP=null;$('grdfFile').value='';toast('Import GRDF enregistré')})})
+  .catch(function(e){toast(errMsg(e),1);if($('grdfOk'))$('grdfOk').disabled=false});
+}
+$('grdfBtn').onclick=grdfAnalyser;
 
 
 /* ============ Réglages ============ */
