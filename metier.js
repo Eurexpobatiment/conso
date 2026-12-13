@@ -240,7 +240,7 @@
    * Salon chauffé : mode « Chauffage » de la fiche, sinon d'après la météo des jours du salon (mêmes seuils que la catégorie). */
   function marquerGazVeille_(salons, meteo, P) {
     salons.forEach(function (s) {
-      s.gazDebut = s.debut;
+      s.gazDebut = s.debut; s.chauffeGaz = true;
       if (!estJour(s.debut) || !estJour(s.fin)) return;
       var md = modeCat_(s.mode), chauffe = false;
       if (md) chauffe = md === 'HIVER';
@@ -253,6 +253,7 @@
         if (s.djuForces !== '' && s.djuForces !== undefined && isFinite(+s.djuForces)) { dju = Math.max(0, +s.djuForces); jm = n; }
         if (jm === n && n) chauffe = dju / n >= P.seuilHiver && dju >= djf;
       }
+      s.chauffeGaz = chauffe;
       if (chauffe) s.gazDebut = isoFromDayNum_(dayNum_(s.debut) - 1);
     });
     return salons;
@@ -274,7 +275,7 @@
       if (srv.siteOk) {
         var e = 0, g = 0, nb = 0;
         for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) { var j = jours[isoFromDayNum_(d)]; if (j) { e += j.e; nb++; } }
-        for (var dg = gazA_(s); dg <= dayNum_(s.fin); dg++) { var jg = jours[isoFromDayNum_(dg)]; if (jg) g += jg.g; }   // gaz : journées gazières (veille comprise si chauffé)
+        for (var dg = gazA_(s); dg <= dayNum_(s.fin); dg++) { var jg = jours[isoFromDayNum_(dg)]; if (jg) { g += jg.g; nb++; } }   // gaz : journées gazières (veille comprise si chauffé)
         // jours relevés dans Conso_Site : valeurs recalculées ; aucun jour (ex. salons d'avant 2026) : valeurs saisies gardées
         if (nb) { s.elecParc = Math.round(e * 1000) / 1000; s.gaz = Math.round(g * 1000) / 1000; s.gazDuSite = true; }
       }
@@ -388,7 +389,10 @@
     (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
-      .map(function (s) { return { s: s, a: gazA_(s), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s) }; });
+      .map(function (s) { return { s: s, a: gazA_(s), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s), nc: s.chauffeGaz === false }; });
+    // salon non chauffé (mode freecooling / sans prestation ou rafraîchissement, sinon d'après la météo) : aucune part du gros
+    // compteur (chaudières + rooftops du hall 7), seulement sa part du petit compteur (cuisines, ateliers, bureaux)
+    L.forEach(function (x) { if (x.nc) x.sansGaz = true; x.sansGazHalls = sansGaz_(x.s); });
     // salons du hall 7 seul avec le compteur gaz du hall relevé : gaz de chauffage mesuré, réparti sur ses jours ;
     // ce gaz est retiré du gaz des chaudières partagé entre les autres salons
     var mesJour = {};
