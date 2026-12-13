@@ -226,7 +226,7 @@ body.ro #pSalon .form .cap{display:none}
 <div class="chartbox" id="chSign"></div>
 </div>
     <div class="card">
-      <h2>Consommations globales du site – Élec et gaz (MWh / jour)</h2>
+      <h2>Consommations globales du site <span id="siteAn"></span> – Élec et gaz (MWh / jour)</h2>
       <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span id="siteTot" style="margin-left:auto"></span></div>
       <div class="chartbox" id="chSite"></div>
     </div>
@@ -908,22 +908,24 @@ hit.onclick=function(e){openSalon(ss[idx(e)].id)};
 }
 function renderSite(){
   var bx=$('chSite'); if(!bx)return;
-  var d=(B&&B.site)||[];
-  if(!d.length){bx.innerHTML='<div class="empty">Pas encore de données (onglet Conso_Site).</div>';$('siteTot').textContent='';return}
+  var an=String(new Date().getFullYear());$('siteAn').textContent=an;
+  var d=((B&&B.site)||[]).filter(function(r){return r&&r.d&&r.d.slice(0,4)===an});
+  if(!d.length){bx.innerHTML='<div class="empty">Pas encore de données pour '+an+' (onglet Conso_Site).</div>';$('siteTot').textContent='';return}
   var W=bx.clientWidth||600,H=320,L=46,T=10,Bm=24,pw=W-L-12,ph=H-T-Bm,n=d.length;
+  var j0=Date.UTC(+an,0,1),nj=Math.round((Date.UTC(+an+1,0,1)-j0)/864e5),jr=function(ds){return Math.round((Date.UTC(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8,10))-j0)/864e5)};
   var vals=[],te=0,tg=0;d.forEach(function(r){if(r.e!=null){vals.push(r.e);te+=r.e}if(r.g!=null){vals.push(r.g);tg+=r.g}});
   $('siteTot').textContent='Cumul : élec '+fmt(te,0)+' MWh · gaz '+fmt(tg,0)+' MWh';
   var mx=niceMax(Math.max.apply(null,vals)),tk=ticks(0,mx,5);mx=tk[tk.length-1];
-  var X=function(i){return L+(n>1?i*pw/(n-1):pw/2)},Y=function(v){return T+(mx-v)/mx*ph},g='';
+  var X=function(i){return L+jr(d[i].d)*pw/(nj-1)},Y=function(v){return T+(mx-v)/mx*ph},g='';
   tk.forEach(function(t){g+='<line class="grid" x1="'+L+'" x2="'+(W-12)+'" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text x="'+(L-6)+'" y="'+(Y(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
   var ml=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-  d.forEach(function(r,i){if(r.d.slice(8)==='01'){g+='<line class="grid" x1="'+X(i)+'" x2="'+X(i)+'" y1="'+T+'" y2="'+(T+ph)+'"/><text x="'+X(i)+'" y="'+(H-6)+'" text-anchor="start">'+ml[+r.d.slice(5,7)-1]+'</text>'}});
+  ml.forEach(function(m,k){var x=L+jr(an+'-'+String(k+1).padStart(2,'0')+'-01')*pw/(nj-1);g+='<line class="grid" x1="'+x+'" x2="'+x+'" y1="'+T+'" y2="'+(T+ph)+'"/><text x="'+x+'" y="'+(H-6)+'" text-anchor="start">'+m+'</text>'});
   [['e','--s1'],['g','--s3']].forEach(function(s){var p='',pen=false;d.forEach(function(r,i){var v=r[s[0]];if(v==null){pen=false;return}p+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true});
     g+='<path d="'+p+'" fill="none" stroke="'+cssv(s[1])+'" stroke-width="1.6" stroke-linejoin="round"/>'});
   g+='<line id="siteX" x1="0" x2="0" y1="'+T+'" y2="'+(T+ph)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L+'" y="0" width="'+pw+'" height="'+H+'" fill="transparent" id="siteHit"/>';
   bx.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">'+g+'</svg>';
   var hit=$('siteHit'),xl=$('siteX');
-  hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,i=Math.max(0,Math.min(n-1,Math.round((x-L)/pw*(n-1))));
+  hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,j=(x-L)/pw*(nj-1),i=0;d.forEach(function(r,k){if(Math.abs(jr(r.d)-j)<Math.abs(jr(d[i].d)-j))i=k});
     xl.setAttribute('x1',X(i));xl.setAttribute('x2',X(i));xl.style.display='';var o=d[i];
     showTip(e,'<b>'+o.d.split('-').reverse().join('/')+'</b><i style="background:var(--s1)"></i>Élec : '+(o.e==null?'—':fmt(o.e,1)+' MWh')+'<br><i style="background:var(--s3)"></i>Gaz : '+(o.g==null?'—':fmt(o.g,1)+' MWh'))};
   hit.onmouseleave=function(){xl.style.display='none';hideTip()};
