@@ -919,7 +919,7 @@ function renderSite(){
   $('siteAn').textContent=(p1===an+'-01-01'&&p2===an+'-12-31')?an:'';
   var d=all.filter(function(r){var k=r.d.slice(0,10);return k>=p1&&k<=p2});
   if(!d.length){bx.innerHTML='<div class="empty">Pas de données sur cette période (onglet Conso_Site).</div>';$('siteTot').textContent='';return}
-  var d0=d[0].d.slice(0,10),dn=d[n-1].d.slice(0,10);
+  var d0=d[0].d.slice(0,10),dn=d[d.length-1].d.slice(0,10);
   var SL=((B&&B.salons)||[]).filter(function(x){return x.debut&&x.fin&&x.debut<=dn&&x.fin>=d0}).sort(function(a,b){return a.debut<b.debut?-1:1});
   var GR=[];SL.forEach(function(x){var g_=GR[GR.length-1];if(g_&&x.debut<=g_.fin){g_.ss.push(x);if(x.fin>g_.fin)g_.fin=x.fin}else GR.push({debut:x.debut,fin:x.fin,ss:[x]})});
   var W=bx.clientWidth||600,H=GR.length?400:320,L=46,T=GR.length?92:10,Bm=24,pw=W-L-12,ph=H-T-Bm,n=d.length;
