@@ -228,7 +228,7 @@ body.ro #pSalon .form .cap{display:none}
     <div class="card">
       <h2>Consommations globales du site <span id="siteAn"></span> – Élec et gaz (MWh / jour)</h2>
       <div style="display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap" class="small"><span class="muted">Période du</span><input type="date" id="siteD1" style="max-width:160px"><span class="muted">au</span><input type="date" id="siteD2" style="max-width:160px"><button class="btn sm" type="button" id="siteAnBtn">Année en cours</button><button class="btn sm" type="button" id="siteToutBtn">Tout</button></div>
-      <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span class="muted"><i style="background:var(--muted);opacity:.5"></i>Pointillés : même période N-1</span><span id="siteTot" style="margin-left:auto"></span></div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span class="muted"><i style="background:var(--muted);opacity:.8"></i>Pointillés : même période N-1</span><span id="siteTot" style="margin-left:auto"></span></div>
       <div class="chartbox" id="chSite"></div>
     </div>
     <div class="row" style="margin:6px 0 8px"><h2 style="margin:0">Récapitulatif</h2><span class="spacer"></span><button class="btn sm" id="btnCsv">Exporter CSV</button><button class="btn sm" id="btnSauv" title="Télécharger toutes les données de l'appli dans un classeur Excel" onclick="CONSO_SAUVEGARDE(this)" style="margin-left:6px">💾 Sauvegarde Excel</button></div>
@@ -937,7 +937,7 @@ function renderSite(){
   var pas=Math.max(1,Math.ceil(mois.length*48/pw)),plusAns=a1.slice(0,4)!==a2.slice(0,4);
   mois.forEach(function(o,k){var x=L+jr(o[0])*pw/(nj-1);g+='<line class="grid" x1="'+x+'" x2="'+x+'" y1="'+T+'" y2="'+(T+ph)+'"/>';if(k%pas===0)g+='<text x="'+x+'" y="'+(H-6)+'" text-anchor="start">'+ml[o[1]]+(plusAns&&(o[1]===0||k===0)?' '+String(o[2]).slice(2):'')+'</text>'});
   [['e','--s1'],['g','--s3']].forEach(function(s){var p='',pen=false;dp.forEach(function(r){var v=r[s[0]];if(v==null){pen=false;return}p+=(pen?'L':'M')+(L+jr(r.d)*pw/(nj-1)).toFixed(1)+' '+Y(v).toFixed(1);pen=true});
-    if(p)g+='<path d="'+p+'" fill="none" stroke="'+cssv(s[1])+'" stroke-width="1" stroke-dasharray="3 3" opacity=".4" stroke-linejoin="round"/>'});
+    if(p)g+='<path d="'+p+'" fill="none" stroke="'+cssv(s[1])+'" stroke-width="1.4" stroke-dasharray="5 3" opacity=".75" stroke-linejoin="round"/>'});
   [['e','--s1'],['g','--s3']].forEach(function(s){var p='',pen=false;d.forEach(function(r,i){var v=r[s[0]];if(v==null){pen=false;return}p+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true});
     g+='<path d="'+p+'" fill="none" stroke="'+cssv(s[1])+'" stroke-width="1.6" stroke-linejoin="round"/>'});
   g+='<line id="siteX" x1="0" x2="0" y1="'+T+'" y2="'+(T+ph)+'" style="stroke:var(--line-2);display:none"/><rect x="'+L+'" y="0" width="'+pw+'" height="'+H+'" fill="transparent" id="siteHit"/>';
