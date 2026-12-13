@@ -233,6 +233,32 @@
     return m;
   }
 
+  /* ---------- Journée gazière ----------
+   * GRDF compte le gaz de 6 h le jour J à 6 h le lendemain (date J). La relance du chauffage la nuit avant l'ouverture
+   * tombe donc sur la journée gazière de la veille : pour un salon chauffé, le gaz est compté de la veille de l'ouverture
+   * au jour de fermeture (dont la journée gazière va jusqu'à 6 h le lendemain). Électricité : jours du salon (Enedis, minuit à minuit).
+   * Salon chauffé : mode « Chauffage » de la fiche, sinon d'après la météo des jours du salon (mêmes seuils que la catégorie). */
+  function marquerGazVeille_(salons, meteo, P) {
+    salons.forEach(function (s) {
+      s.gazDebut = s.debut;
+      if (!estJour(s.debut) || !estJour(s.fin)) return;
+      var md = modeCat_(s.mode), chauffe = false;
+      if (md) chauffe = md === 'HIVER';
+      else {
+        var n = 0, dju = 0, djf = 0, jm = 0;
+        for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) {
+          n++; var m = meteo && meteo[isoFromDayNum_(d)];
+          if (m) { var t = (m.tx + m.tn) / 2; dju += Math.max(0, P.baseDJU - t); djf += Math.max(0, t - P.seuilDJF); jm++; }
+        }
+        if (s.djuForces !== '' && s.djuForces !== undefined && isFinite(+s.djuForces)) { dju = Math.max(0, +s.djuForces); jm = n; }
+        if (jm === n && n) chauffe = dju / n >= P.seuilHiver && dju >= djf;
+      }
+      if (chauffe) s.gazDebut = isoFromDayNum_(dayNum_(s.debut) - 1);
+    });
+    return salons;
+  }
+  function gazA_(s) { return dayNum_(estJour(s.gazDebut) ? s.gazDebut : s.debut); }
+
   /* ---------- Élec parc / gaz (Conso_Site) et PV parking : comme majElecGazParc_ du script ---------- */
   function appliquerSite(salons, D) {
     var srv = D.srv || {};
@@ -247,7 +273,8 @@
       if (!estJour(s.debut) || !estJour(s.fin)) return;
       if (srv.siteOk) {
         var e = 0, g = 0, nb = 0;
-        for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) { var j = jours[isoFromDayNum_(d)]; if (j) { e += j.e; g += j.g; nb++; } }
+        for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) { var j = jours[isoFromDayNum_(d)]; if (j) { e += j.e; nb++; } }
+        for (var dg = gazA_(s); dg <= dayNum_(s.fin); dg++) { var jg = jours[isoFromDayNum_(dg)]; if (jg) g += jg.g; }   // gaz : journées gazières (veille comprise si chauffé)
         // jours relevés dans Conso_Site : valeurs recalculées ; aucun jour (ex. salons d'avant 2026) : valeurs saisies gardées
         if (nb) { s.elecParc = Math.round(e * 1000) / 1000; s.gaz = Math.round(g * 1000) / 1000; s.gazDuSite = true; }
       }
@@ -295,7 +322,7 @@
     var occ = {}, G = (P && P.gazCompteurs) || {}, lim = isoFromDayNum_(dayNum_(aujourdhui()) - 400), per = [], cur = null;
     salons.forEach(function (s) {
       if (!estJour(s.debut) || !estJour(s.fin) || sansGaz_(s)) return;
-      for (var d = dayNum_(s.debut); d <= dayNum_(s.fin); d++) occ[isoFromDayNum_(d)] = 1;
+      for (var d = gazA_(s); d <= dayNum_(s.fin); d++) occ[isoFromDayNum_(d)] = 1;
     });
     Object.keys(G).filter(estJour).sort().forEach(function (d) {
       var ch = G[d] && G[d][0];
@@ -361,7 +388,7 @@
     (halls || []).forEach(function (h) { hallsSurf[h.hall] = h.surface; });
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
-      .map(function (s) { return { s: s, a: dayNum_(s.debut), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s) }; });
+      .map(function (s) { return { s: s, a: gazA_(s), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s) }; });
     // salons du hall 7 seul avec le compteur gaz du hall relevé : gaz de chauffage mesuré, réparti sur ses jours ;
     // ce gaz est retiré du gaz des chaudières partagé entre les autres salons
     var mesJour = {};
@@ -944,7 +971,7 @@
   /* ---------- ce que renvoyait le script à l'interface ---------- */
   function tout(D) {
     var P = readParams(D), halls = readHalls(D), lignes = readLignes(D);
-    var meteo = readMeteo(D), sal0 = appliquerSite(readSalons(D), D);
+    var meteo = readMeteo(D), sal0 = appliquerSite(marquerGazVeille_(readSalons(D), meteo, P), D);
     // gaz des salons : seul le compteur des chaudières compte en chauffage ; compteur gaz du hall 7 relevé : gaz mesuré
     gazMesure_(D, sal0, lignes, readReleves(D));
     var salons = partagerEspaces(partagerGaz(sal0, halls, D, P), halls);
