@@ -227,8 +227,8 @@ body.ro #pSalon .form .cap{display:none}
 </div>
     <div class="card">
       <h2>Consommations globales du site <span id="siteAn"></span> – Élec et gaz (MWh / jour)</h2>
-      <div style="display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap" class="small"><span class="muted">Période du</span><input type="date" id="siteD1" style="max-width:160px"><span class="muted">au</span><input type="date" id="siteD2" style="max-width:160px"><button class="btn sm" type="button" id="siteAnBtn">Année en cours</button><button class="btn sm" type="button" id="siteToutBtn">Tout</button></div>
-      <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span class="muted"><i style="background:var(--muted);opacity:.8"></i>Pointillés : même période N-1</span><span id="siteTot" style="margin-left:auto"></span></div>
+      <div style="display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap" class="small"><span class="muted">Période du</span><input type="date" id="siteD1" style="max-width:160px"><span class="muted">au</span><input type="date" id="siteD2" style="max-width:160px"><button class="btn sm" type="button" id="siteAnBtn">Année en cours</button><button class="btn sm" type="button" id="siteToutBtn">Tout</button><span class="muted" style="margin-left:10px">Comparer avec</span><select id="siteCmp" style="max-width:150px"></select></div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Électricité</span><span><i style="background:var(--s3)"></i>Gaz</span><span class="muted" id="siteCmpLeg"><i style="background:var(--muted);opacity:.8"></i>Pointillés : même période N-1</span><span id="siteTot" style="margin-left:auto"></span></div>
       <div class="chartbox" id="chSite"></div>
     </div>
     <div class="row" style="margin:6px 0 8px"><h2 style="margin:0">Récapitulatif</h2><span class="spacer"></span><button class="btn sm" id="btnCsv">Exporter CSV</button><button class="btn sm" id="btnSauv" title="Télécharger toutes les données de l'appli dans un classeur Excel" onclick="CONSO_SAUVEGARDE(this)" style="margin-left:6px">💾 Sauvegarde Excel</button></div>
@@ -923,14 +923,19 @@ function renderSite(){
   var SL=((B&&B.salons)||[]).filter(function(x){return x.debut&&x.fin&&x.debut<=dn&&x.fin>=d0}).sort(function(a,b){return a.debut<b.debut?-1:1});
   var GR=[];SL.forEach(function(x){var g_=GR[GR.length-1];if(g_&&x.debut<=g_.fin){g_.ss.push(x);if(x.fin>g_.fin)g_.fin=x.fin}else GR.push({debut:x.debut,fin:x.fin,ss:[x]})});
   var W=bx.clientWidth||600,H=GR.length?400:320,L=46,T=GR.length?92:10,Bm=24,pw=W-L-12,ph=H-T-Bm,n=d.length;
-  var plus1=function(k){return (+k.slice(0,4)+1)+k.slice(4,10)},moins1=function(k){return (+k.slice(0,4)-1)+k.slice(4,10)};
-  var q1=moins1(p1),q2=moins1(p2),dp=[],P={};all.forEach(function(r){var k=r.d.slice(0,10);if(k>=q1&&k<=q2&&k.slice(5)!=='02-29'){var o={d:plus1(k),e:r.e,g:r.g};dp.push(o);P[o.d]=o}});
+  var sc=$('siteCmp'),yRef=+d0.slice(0,4),yMin=all.length?+all[0].d.slice(0,4):yRef,cv=sc.value;if(cv===''){cv='1';try{cv=localStorage.getItem('conso_site_cmp')||'1'}catch(e){}}var oh='<option value="0">Aucune</option>';
+  for(var o_=1;yRef-o_>=yMin;o_++)oh+='<option value="'+o_+'">N-'+o_+' ('+(yRef-o_)+')</option>';
+  sc.innerHTML=oh;sc.value=cv;if(sc.value!==cv)sc.value=sc.options.length>1?'1':'0';
+  if(!sc.dataset.ok){sc.dataset.ok=1;sc.onchange=function(){try{localStorage.setItem('conso_site_cmp',sc.value)}catch(e){}renderSite()}}
+  var off=+sc.value,NL='N-'+off;$('siteCmpLeg').style.display=off?'':'none';$('siteCmpLeg').lastChild.textContent='Pointillés : même période '+NL;
+  var sh=function(k,o){return (+k.slice(0,4)+o)+k.slice(4,10)};
+  var q1=sh(p1,-off),q2=sh(p2,-off),dp=[],P={};if(off)all.forEach(function(r){var k=r.d.slice(0,10);if(k>=q1&&k<=q2&&k.slice(5)!=='02-29'){var o={d:sh(k,off),e:r.e,g:r.g};dp.push(o);P[o.d]=o}});
   var ut=function(ds){return Date.UTC(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8,10))};
   var a1=i1.value?p1:d[0].d.slice(0,10),a2=i2.value?p2:d[n-1].d.slice(0,10);
   var j0=ut(a1),nj=Math.max(2,Math.round((ut(a2)-j0)/864e5)+1),jr=function(ds){return Math.round((ut(ds)-j0)/864e5)};
   var vals=[],te=0,tg=0,pe=0,pg=0;d.forEach(function(r){if(r.e!=null){vals.push(r.e);te+=r.e}if(r.g!=null){vals.push(r.g);tg+=r.g}});
   var dl=d[n-1].d.slice(0,10);dp.forEach(function(r){if(r.e!=null)vals.push(r.e);if(r.g!=null)vals.push(r.g);if(r.d<=dl){if(r.e!=null)pe+=r.e;if(r.g!=null)pg+=r.g}});
-  $('siteTot').textContent='Cumul : élec '+fmt(te,0)+' MWh · gaz '+fmt(tg,0)+' MWh'+(dp.length?' (N-1 à date : élec '+fmt(pe,0)+' · gaz '+fmt(pg,0)+')':'');
+  $('siteTot').textContent='Cumul : élec '+fmt(te,0)+' MWh · gaz '+fmt(tg,0)+' MWh'+(dp.length?' ('+NL+' à date : élec '+fmt(pe,0)+' · gaz '+fmt(pg,0)+')':'');
   var mx=niceMax(Math.max.apply(null,vals)),tk=ticks(0,mx,5);mx=tk[tk.length-1];
   var X=function(i){return L+jr(d[i].d)*pw/(nj-1)},Y=function(v){return T+(mx-v)/mx*ph},g='';
   tk.forEach(function(t){g+='<line class="grid" x1="'+L+'" x2="'+(W-12)+'" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text x="'+(L-6)+'" y="'+(Y(t)+4)+'" text-anchor="end">'+t.toLocaleString('fr-FR')+'</text>'});
@@ -953,7 +958,7 @@ function renderSite(){
   var hit=$('siteHit'),xl=$('siteX');
   hit.onmousemove=function(e){var r=bx.querySelector('svg').getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,j=(x-L)/pw*(nj-1),i=0;d.forEach(function(r,k){if(Math.abs(jr(r.d)-j)<Math.abs(jr(d[i].d)-j))i=k});
     xl.setAttribute('x1',X(i));xl.setAttribute('x2',X(i));xl.style.display='';var o=d[i];
-    showTip(e,'<b>'+o.d.split('-').reverse().join('/')+'</b><i style="background:var(--s1)"></i>Élec : '+(o.e==null?'—':fmt(o.e,1)+' MWh')+'<br><i style="background:var(--s3)"></i>Gaz : '+(o.g==null?'—':fmt(o.g,1)+' MWh')+(function(){var q=P[o.d.slice(0,10)];return q?'<br><span class="muted">N-1 : élec '+(q.e==null?'—':fmt(q.e,1))+' · gaz '+(q.g==null?'—':fmt(q.g,1))+' MWh</span>':''})()+(function(){var k=o.d.slice(0,10),l=SL.filter(function(x){return x.debut<=k&&x.fin>=k}).map(function(x){return esc(x.salon)});return l.length?'<br><b>'+l.join(', ')+'</b>':''})())};
+    showTip(e,'<b>'+o.d.split('-').reverse().join('/')+'</b><i style="background:var(--s1)"></i>Élec : '+(o.e==null?'—':fmt(o.e,1)+' MWh')+'<br><i style="background:var(--s3)"></i>Gaz : '+(o.g==null?'—':fmt(o.g,1)+' MWh')+(function(){var q=P[o.d.slice(0,10)];return q?'<br><span class="muted">'+NL+' : élec '+(q.e==null?'—':fmt(q.e,1))+' · gaz '+(q.g==null?'—':fmt(q.g,1))+' MWh</span>':''})()+(function(){var k=o.d.slice(0,10),l=SL.filter(function(x){return x.debut<=k&&x.fin>=k}).map(function(x){return esc(x.salon)});return l.length?'<br><b>'+l.join(', ')+'</b>':''})())};
   hit.onmouseleave=function(){xl.style.display='none';hideTip()};
   [].forEach.call(bx.querySelectorAll('.siteSal'),function(el){el.onclick=function(){openSalon(el.getAttribute('data-id'))}});
 }
