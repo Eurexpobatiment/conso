@@ -365,7 +365,7 @@ body.ro #pSalon .form .cap{display:none}
 <div class="row" style="margin-top:8px"><input type="file" id="ebFile" accept=".xlsx,.xlsm,.xls" multiple style="flex:1;min-width:200px"><button class="btn sm primary" id="ebBtn">Analyser</button></div>
 <div id="ebRes" style="margin-top:10px"></div></div>
 <div class="card"><h2>Import VSA (consommations du site)</h2>
-<p class="muted small" style="margin-top:0">Dans VSA (Analyser &gt; Explorateur multi-points), ouvrir l'analyse avec les 2 compteurs Enedis et les 2 compteurs GRDF « energy », vue <b>Au plus fin</b>, choisir la période, puis menu ☰ du graphique &gt; <b>Télécharger au format Excel</b> (ou CSV) et déposer le fichier ici. Règles appliquées : électricité au jour de consommation ; gaz du jour J = relevé GRDF daté J+1 (il couvre la veille) ; gaz en attente tant que VSA n'a pas publié J+1. Rien n'est enregistré avant validation.</p>
+<p class="muted small" style="margin-top:0">Dans VSA (Analyser &gt; Explorateur multi-points), ouvrir l'analyse avec les 2 compteurs Enedis et les 2 compteurs GRDF « energy », vue <b>Au plus fin</b>, choisir la période, puis menu ☰ du graphique &gt; <b>Télécharger au format Excel</b> (ou CSV) et déposer le fichier ici. Règles appliquées : électricité au jour de consommation ; gaz du jour J = relevé GRDF daté J+1 (il couvre la veille) ; gaz en attente tant que VSA n'a pas publié J+1 (un import ne vide jamais un gaz déjà enregistré). Rien n'est enregistré avant validation.</p>
 <div class="row" style="margin-top:8px"><input type="file" id="vsaFile" accept=".xlsx,.xls,.csv" style="flex:1;min-width:200px"><button class="btn sm primary" id="vsaBtn">Analyser</button></div>
 <div id="vsaRes" style="margin-top:10px"></div></div>
 <div class="card"><h2>Charte des rapports PDF</h2>
@@ -1584,8 +1584,8 @@ function vsaAnalyser(){
       if(isNum(e1)&&isNum(e2)){x.e=[e1,e2];ok=true}
       var dn=vsaAddJ(d,1),b=(V.gb||{})[dn],sm=(V.gs||{})[dn];
       if(avecGaz){
+        /* gaz du jour J seulement si le fichier contient les 2 relevés GRDF du J+1 ; sinon le gaz déjà enregistré reste tel quel (jamais vidé par un import) */
         if(isNum(b)&&isNum(sm)){x.g=[b,sm];ok=true}
-        else if(dernG&&dn>dernG&&(G[d]||(site[d]&&site[d].g!=null))){x.g=null;ok=true}
       }
       if(!ok)return;
       var s=site[d]||{},avE=s.e,avG=s.g;
