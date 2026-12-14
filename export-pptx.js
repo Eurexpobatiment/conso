@@ -136,7 +136,7 @@
     var moins = EC.filter(function (s) { return s.ecart < -0.15; }), plus = EC.filter(function (s) { return s.ecart > 0.15; }), ok = EC.length - moins.length - plus.length;
     var reel = sum(EC, function (s) { return s.cvcGaz; }), prev = sum(EC, function (s) { return s.prev; });
     A.prev = { n: EC.length, moins: moins, plus: plus, ok: ok, reel: reel, prev: prev, e: prev > 0 ? reel / prev - 1 : null };
-    if (EC.length) A.prevTxt = 'Sur ' + EC.length + ' salons, ' + moins.length + ' ont consommé nettement moins que prévu, ' + ok + ' à peu près comme prévu et ' + plus.length + ' nettement plus. Au total : ' + nf(reel) + ' MWh pour ' + nf(prev) + ' MWh prévus (' + pc(A.prev.e) + ').';
+    if (EC.length) A.prevTxt = 'Sur ' + EC.length + ' salons, ' + [moins.length + ' ont consommé nettement moins que prévu', ok ? ok + ' à peu près comme prévu' : '', plus.length ? plus.length + ' nettement plus' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' et $1') + '. Au total : ' + nf(reel) + ' MWh pour ' + nf(prev) + ' MWh prévus (' + pc(A.prev.e) + ').';
     // performance du chauffage
     var H = F.filter(function (s) { return s.cat === 'HIVER' && isN(s.perf); }), cible = isN(P.cibleHiver) && P.cibleHiver > 0 ? P.cibleHiver : null;
     A.hiver = { L: H.slice().sort(function (a, b) { return a.perf - b.perf; }), cible: cible, sous: cible ? H.filter(function (s) { return s.perf <= cible; }).length : null };
@@ -148,7 +148,8 @@
     // éditions précédentes
     var CP = D.comp, mieux = CP.filter(function (c) { return c.evol < -0.05; }), pire = CP.filter(function (c) { return c.evol > 0.05; });
     A.comp = { n: CP.length, mieux: mieux.length, pire: pire.length, stable: CP.length - mieux.length - pire.length };
-    if (CP.length) A.compTxt = 'Comparés à leur édition précédente (à surface, durée et météo comparables), ' + mieux.length + ' salons sur ' + CP.length + ' consomment moins, ' + A.comp.stable + ' autant et ' + pire.length + ' davantage.';
+    var liste = function (L) { L = L.filter(Boolean); return L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L[0] || ''; };
+    if (CP.length) A.compTxt = 'Comparés à leur édition précédente (à surface, durée et météo comparables), ' + liste([mieux.length + ' salons sur ' + CP.length + ' consomment moins', A.comp.stable ? A.comp.stable + ' autant' : '', pire.length ? pire.length + ' davantage' : '']) + '.';
     // carbone
     var cE = sum(D.salons, function (s) { return s.co2 && s.co2.elec; }), cG = sum(D.salons, function (s) { return s.co2 && s.co2.gaz; }), cD = sum(D.salons, function (s) { return s.co2 && s.co2.dech; });
     A.co2 = { elec: cE, gaz: cG, dech: cD, tot: cE + cG + cD, fac: P.carboneElec > 0 ? P.carboneGaz / P.carboneElec : null };
