@@ -86,7 +86,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--card)}
     <h2 style="font-size:20px;margin-bottom:8px">Puissance chaud par hall</h2>
     <div class="scroll"><table><thead><tr><th>Hall</th><th class="n">CTA</th><th class="n">Chaud kW</th><th class="n">W/m²</th><th class="n">≈ m réseau</th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
-  <p class="note">D'après le plan « Réseau CTA » ; le hall 4.2 est déconnecté du réseau eau chaude (tracé grisé). Groupes froid : 3 au 213, 3 au 516, 4 × 960 kW au hall 4.2, 2 entre 3.1 et 4.1, 2 entre 4.1 et 5.1, 3 sur la passerelle 5.2 / 6.3 (2 + 2 + 1 MW). Rooftops ajoutés : 10 × 200 kW hall 7 (gaz), 8 × 200 kW hall 4.3 (électriques). Distances réseau estimées sur le plan, à ± 10 %.</p>
+  <p class="note">D'après le plan « Réseau CTA » ; le hall 4.2 est déconnecté du réseau eau chaude (tracé grisé). Groupes froid : 3 au 213, 3 au 516, 4 × 960 kW pour le 4.2 (2 entre 3.1 et 4.1, 2 entre 4.1 et 5.1), 3 sur la passerelle 5.2 / 6.3 (2 + 2 + 1 MW). Rooftops ajoutés : 10 × 200 kW hall 7 (gaz), 8 × 200 kW hall 4.3 (électriques). Distances réseau estimées sur le plan, à ± 10 %.</p>
 </aside>
 </main>
 <div id="tip"></div>
@@ -159,9 +159,8 @@ D.rt.forEach((r,i)=>{
 const GF=[
  {nm:'Groupes froid 213',lb:'GF 213',x:4420,y:5490,dx:170,dy:0,p:[0,0,0],t:'entre halls 2 et 3, TGBT 213'},
  {nm:'Groupes froid 516',lb:'GF 516',x:6470,y:5490,dx:170,dy:0,p:[0,0,0],t:'entre halls 5 et 6, TGBT 516'},
- {nm:'Groupes froid hall 4.2',lb:'GF 4.2',x:5460,y:2150,dx:230,dy:0,p:[960,960,960,960],t:'hall 4.2'},
- {nm:'Groupes froid 3.1 / 4.1',lb:'GF',x:4606,y:4760,dx:0,dy:190,p:[0,0],t:'entre halls 3.1 et 4.1'},
- {nm:'Groupes froid 4.1 / 5.1',lb:'GF',x:6262,y:4760,dx:0,dy:190,p:[0,0],t:'entre halls 4.1 et 5.1'},
+ {nm:'Groupes froid du 4.2 (côté 3.1)',lb:'GF 4.2',x:4606,y:4760,dx:0,dy:190,p:[960,960],t:'entre halls 3.1 et 4.1 · 2 des 4 groupes froid du 4.2'},
+ {nm:'Groupes froid du 4.2 (côté 5.1)',lb:'GF 4.2',x:6262,y:4760,dx:0,dy:190,p:[960,960],t:'entre halls 4.1 et 5.1 · 2 des 4 groupes froid du 4.2'},
  {nm:'Groupes froid passerelle 5.2 / 6.3',lb:'GF passerelle',x:8860,y:4140,dx:190,dy:193,rot:45.5,lx:9230,ly:3930,p:[2000,2000,1000],t:'passerelle entre 5.2 et 6.3, alimentent 5.2 et 6.3 en plus du 516'}
 ];
 GF.forEach((g,i)=>{
