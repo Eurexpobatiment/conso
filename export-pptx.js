@@ -93,6 +93,8 @@
       D.comp.push({ nom: s.nom, anA: String(a.debut || '').slice(0, 4), eA: a.elecGaz, eM: m.elecGaz, sA: a.surface, sM: m.surface, jA: a.jours, jM: m.jours, meteo: meteo, evol: vm / va - 1, evolBrut: a.elecGaz > 0 ? m.elecGaz / a.elecGaz - 1 : '' });
     });
     D.comp.sort(function (x, y) { return y.eM - x.eM; });
+    // courbe attendue (modèle de prévision, courbe en V) : kWh/m²/jour selon la température extérieure
+    D.modele = ext.modeleT || (P.modele ? function (t) { var m = P.modele; return (m.a || 0) + (m.b || 0) * Math.max(0, P.baseDJU - t) + (m.c || 0) * Math.max(0, t - P.seuilDJF); } : null);
     D.sig = (B.signature || []).filter(function (p) { return isN(p.t) && isN(p.y) && p.y > 0 && p.cat; }).map(function (p) { return { an: p.an, t: p.t, y: p.y, cat: p.cat, nom: p.salon }; });
     return D;
   }
@@ -466,14 +468,25 @@
     var sig = D.sig.filter(function (x) { return x.an === an; });
     if (sig.length > 3) (function () {
       var s = page('Annexe · Signature énergétique des salons ' + an, 'chaque point est un salon : température extérieure moyenne (°C) et énergie de chauffage et de climatisation par m² et par jour (kWh)');
-      var xs = sig.map(function (x) { return Math.round(x.t * 10) / 10; }), data = [{ name: 'T', values: xs }];
-      ['HIVER', 'ETE', 'MI'].forEach(function (k) { var v = sig.map(function (x) { return x.cat === k ? Math.round(x.y * 1000) / 1000 : null; }); if (v.some(function (y) { return y != null; })) data.push({ name: 'Salons ' + CAT[k].noms, values: v }); });
-      s.addChart(p.ChartType.scatter, data, o({ x: X0 - 0.1, y: 1.35, w: 8.3, h: 5.4, lineSize: 0, lineDataSymbol: 'circle', lineDataSymbolSize: 9, chartColors: data.slice(1).map(function (d) { return d.name.indexOf('chauffés') > 0 ? K.bleu : d.name.indexOf('climatisés') > 0 ? K.ete : K.mi; }),
-        showLegend: true, legendPos: 'b', showValAxisTitle: true, valAxisTitle: 'kWh par m² et par jour', valAxisTitleFontSize: 9, showCatAxisTitle: true, catAxisTitle: 'Température extérieure moyenne (°C)', catAxisTitleFontSize: 9, valAxisLabelFormatCode: '0.0' }));
+      // un salon = une série (un seul point, donc pas de trait) ; la courbe attendue = une série de 4 points reliés (cassures de la courbe en V)
+      var r3 = function (v) { return Math.round(v * 1000) / 1000; }, xs = sig.map(function (x) { return Math.round(x.t * 10) / 10; }), cols = [], data;
+      var tmin = Math.floor(Math.min.apply(null, xs.concat([0]))), tmax = Math.ceil(Math.max.apply(null, xs.concat([D.P.seuilDJF + 5])));
+      var mx = D.modele ? [tmin, D.P.baseDJU, D.P.seuilDJF, tmax].filter(function (t, i, A) { return A.indexOf(t) === i; }).sort(function (a, b) { return a - b; }) : [];
+      var nS = xs.length, X = xs.concat(mx);
+      data = [{ name: 'T', values: X }];
+      if (mx.length) { data.push({ name: 'Consommation attendue (modèle)', values: X.map(function (_, i) { return i < nS ? null : r3(D.modele(X[i])); }) }); cols.push(K.fonce); }
+      sig.forEach(function (x, i) { data.push({ name: x.nom, values: X.map(function (_, j) { return j === i ? r3(x.y) : null; }) }); cols.push(x.cat === 'HIVER' ? K.bleu : x.cat === 'ETE' ? K.ete : K.mi); });
+      s.addChart(p.ChartType.scatter, data, o({ x: X0 - 0.1, y: 1.35, w: 8.3, h: 5.0, lineSize: 2, lineDash: 'dash', lineDataSymbol: 'circle', lineDataSymbolSize: 9, chartColors: cols,
+        showLegend: false, showValAxisTitle: true, valAxisTitle: 'kWh par m² et par jour', valAxisTitleFontSize: 9, showCatAxisTitle: true, catAxisTitle: 'Température extérieure moyenne (°C)', catAxisTitleFontSize: 9,
+        valAxisLabelFormatCode: '0.0', valAxisMinVal: 0, catAxisMinVal: tmin, catAxisMaxVal: tmax }));
+      var lg = [[K.bleu, 'Salons chauffés', 1.55], [K.ete, 'Salons climatisés', 1.65], [K.mi, 'Sans chauffage ni clim', 2.0]].filter(function (l, i) { return sig.some(function (x) { return x.cat === ['HIVER', 'ETE', 'MI'][i]; }); });
+      var lx = X0 + 0.3;
+      lg.forEach(function (l) { s.addShape('ellipse', { x: lx, y: 6.47, w: 0.13, h: 0.13, fill: { color: l[0] }, line: { color: l[0], width: 0 } }); s.addText(l[1], { x: lx + 0.18, y: 6.39, w: l[2] - 0.2, h: 0.3, fontSize: 9, color: K.texte, fontFace: FF, margin: 0, valign: 'middle' }); lx += l[2]; });
+      if (mx.length) { s.addShape('line', { x: lx, y: 6.535, w: 0.4, h: 0, line: { color: K.fonce, width: 2, dashType: 'dash' } }); s.addText('Consommation attendue', { x: lx + 0.48, y: 6.39, w: 1.8, h: 0.3, fontSize: 9, color: K.texte, fontFace: FF, margin: 0, valign: 'middle' }); }
       encadre(s, 'Pour comprendre', ['Plus il fait froid dehors (à gauche), plus il faut chauffer : les salons d\'hiver montent vers la gauche.',
         'Par temps chaud (à droite), la climatisation fait remonter la consommation.',
         'Entre les deux, en mi-saison, la consommation est la plus faible : on ventile sans chauffer ni climatiser.',
-        'Un point nettement au-dessus de ses voisins signale un salon à regarder de plus près.'], 9.1, 1.35, 3.7, 5.35, 11);
+        'La courbe en pointillés est la consommation attendue : un salon au-dessus a consommé plus que prévu, en dessous mieux que prévu.'], 9.1, 1.35, 3.7, 5.35, 11);
     })();
 
     /* --- annexe : récapitulatif --- */
@@ -550,7 +563,8 @@
       return Promise.all([image(ch.logo || B.logo || (FB && FB.D && FB.D.logo) || 'icon-512.png'), image(ch.photo)]).then(function (im) {
         var sel = document.getElementById('siteCmp');
         var D = collecter(B, { pv: r[2], cmp: sel ? sel.value : '', djMois: typeof djMois === 'function' ? djMois : null, alertes: nbAlertes(B),
-          carbone: window.M && M.bilanCarbone ? function (s) { return M.bilanCarbone(s, B.params); } : null });
+          carbone: window.M && M.bilanCarbone ? function (s) { return M.bilanCarbone(s, B.params); } : null,
+          modeleT: window.M && M.modeleT ? function (t) { return M.modeleT(B.params, t); } : null });
         var A = analyser(D);
         return construire(window.PptxGenJS, D, A, { logo: im[0], photo: im[1] }).writeFile({ fileName: 'Bilan energetique des salons ' + an + ' - ' + D.auj + '.pptx' });
       });
