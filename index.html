@@ -667,7 +667,9 @@ function renderDash(){
   // élec Enedis et gaz : totaux du site sur l'année (relevés journaliers, avec ou sans salon), comme la courbe des consommations globales
   (B.site||[]).forEach(function(r){if(!r||!r.d||r.d.slice(0,4)!==String(B.params.annee))return;if(isNum(r.e))enedis=(enedis||0)+r.e;if(isNum(r.g))gaz=(gaz||0)+r.g});
   var co2=sum(function(s){try{var C=M.bilanCarbone(s,B.params);return C&&C.ok?C.total:''}catch(e){return ''}});
-  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis '+B.params.annee+' (MWh)'],[gaz,'Total gaz '+B.params.annee+' (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
+  // coûts du site sur l'année : MWh × 1000 × tarif des Réglages (€ HT / kWh)
+  var cout=function(mwh,prix){return isNum(mwh)&&isNum(prix)?mwh*1000*prix:''};
+  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis '+B.params.annee+' (MWh)'],[gaz,'Total gaz '+B.params.annee+' (MWh)'],[cout(enedis,B.params.prixElec),'Coût élec Enedis '+B.params.annee+' (€ HT)',0],[cout(gaz,B.params.prixGaz),'Coût gaz '+B.params.annee+' (€ HT)',0],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
     [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
   $('kpis').innerHTML=K.map(function(k){if(k[2]==='inj'||k[2]==='auto')return '<div class="kpi"><div class="v" id="kpi_'+k[2]+'">…</div><div class="l">'+k[1]+'</div></div>';return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
   // alertes
