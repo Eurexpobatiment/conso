@@ -68,13 +68,14 @@
   /* Écoute en direct qui ne lâche pas : après un refus passager (jeton de connexion expiré pendant que l'onglet
      était en arrière-plan, réseau…) on renouvelle le jeton et on réécoute, de plus en plus espacé, et tout de suite
      au retour sur l'onglet. L'erreur n'est signalée qu'au 3e échec d'affilée. */
+  var dernierRecu = 0;
   function onSnap(ref, ...args) {
     const opts = (args[0] && typeof args[0] === 'object') ? args.shift() : {};
     const next = args[0], err = args[1] || (() => {});
     let un = null, fini = false, n = 0, t = 0;
     const go = () => {
       if (fini) return;
-      un = F.onSnapshot(ref, opts, s => { n = 0; next(s); }, e => {
+      un = F.onSnapshot(ref, opts, s => { n = 0; dernierRecu = Date.now(); next(s); }, e => {
         un = null; n++;
         if ((e.code === 'permission-denied' || e.code === 'unauthenticated') && auth && auth.currentUser) auth.currentUser.getIdToken(true).catch(() => {});
         if (n === 3) err(e);
@@ -148,6 +149,18 @@
     onSnap(F.collection(db, 'TempReleves'), function (s) {
       rel = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }); majTemp();
     }, tempKo);
+  }
+
+  /** Bouton ↻ : rouvre la liaison avec Firebase (elle peut s'endormir en arrière-plan), vérifie que le serveur répond,
+   *  puis attend que les changements soient arrivés (0,8 s sans nouveauté, 6 s au plus). Les écoutes reprennent où elles
+   *  en étaient : seules les données modifiées sont relues. Rejet si le serveur ne répond pas. */
+  function resynchroniser() {
+    return withTimeout(prets().then(function () { return F.disableNetwork(db); }).then(function () { return F.enableNetwork(db); }, function (e) { return F.enableNetwork(db).then(function () { throw e; }); })
+      .then(function () { return F.getDocFromServer(F.doc(db, 'ConsoConfig', 'params')); }), 12000, 'Le serveur ne répond pas.')
+      .then(function () {
+        var t0 = Date.now();
+        return new Promise(function (ok) { (function v() { var t = Date.now(); if (t - Math.max(t0, dernierRecu) > 800 || t - t0 > 6000) ok(); else setTimeout(v, 100); })(); });
+      });
   }
 
   function prets() {
@@ -464,7 +477,7 @@
   window.google = { script: { run: runner(null, null), host: { close: function () {}, setHeight: function () {}, setWidth: function () {}, editor: {} } } };
   /* Outils pour rapports.js (rapports PDF, export CSV, charte faits dans l'appli) */
   window.CONSO_FB = {
-    D: D, appel: appel, prets: prets, ensureAuth: ensureAuth, reglage: reglage, fbErr: fbErr,
+    D: D, appel: appel, prets: prets, resynchroniser: resynchroniser, ensureAuth: ensureAuth, reglage: reglage, fbErr: fbErr,
     script: function (fn, args) { return appel(fn, args || []); }, // ancien nom, gardé pour rapports.js
     fonction: fonction,
     /** Production PV du hall 4.3 (FusionSolar) par la fonction Firebase : liste [{date, production_kWh}] du mois de la date */

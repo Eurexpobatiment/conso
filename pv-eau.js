@@ -296,6 +296,7 @@
   window.CONSO_PV = {
     init: function (ctx) { C = ctx; ecouter(); },
     versSrv: function () { if (C) versSrv(); },
+    oublierEau: function () { eauCache = null; },
     /** Attend la production PV avant de calculer les salons (6 s au plus, pour ne pas bloquer l'ouverture hors connexion) */
     attendre: function () {
       return new Promise(function (ok) { var n = 0; (function v() { if (PV.pret || ++n > 60) ok(); else setTimeout(v, 100); })(); });

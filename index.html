@@ -1897,10 +1897,39 @@ function pdfPret_(zone,r){
       .catch(function(e){if(e&&e.name==='AbortError')return;telecharger();});
   };
 }
-$('btnReload').onclick=function(){S.data=null;load().then(function(){if($('v-saisie').classList.contains('on'))loadSaisie()})};
+/* Bouton ↻ : nouvelle version de l'appli → rechargement complet (retour sur le même onglet) ; sinon relit le serveur et recalcule tout. */
+function versionEnLigne(){
+  return Promise.race([fetch('sw.js',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/CACHE\s*=\s*'([^']+)'/);return m?m[1]:''}),
+    new Promise(function(ok){setTimeout(function(){ok('')},5000)})]).catch(function(){return ''});
+}
+var VERSION='';versionEnLigne().then(function(v){VERSION=v});
+function ongletActif(){var v=document.querySelector('nav.tabs button.on');return v?v.dataset.v:'dash'}
+function relancerPage(){try{sessionStorage.setItem('conso_onglet',ongletActif())}catch(e){}location.reload()}
+var actuEnCours=false;
+$('btnReload').onclick=function(){
+  if(actuEnCours)return;
+  if(!B){relancerPage();return} // démarrage raté : on repart de zéro
+  actuEnCours=true;$('loader').style.display='flex';
+  var horsLigne=false;
+  versionEnLigne().then(function(v){
+    if(v&&VERSION&&v!==VERSION){relancerPage();return new Promise(function(){})}
+    if(v&&!VERSION)VERSION=v;
+    return CONSO_FB.resynchroniser().catch(function(e){horsLigne=true;console.warn(e)});
+  }).then(function(){
+    S.data=null;EPV={an:null,data:null,enc:false};if(window.CONSO_PV)CONSO_PV.oublierEau();
+    return load();
+  }).then(function(){
+    var o=ongletActif();
+    if(o==='saisie')loadSaisie();
+    if(o==='pv')loadPV();else PV.data=null;
+    if(o==='eau'&&window.chargerOngletEau)chargerOngletEau();else window.__eauOk=0;
+    toast(horsLigne?'Pas de réponse du serveur : dernières données gardées sur cet appareil':'Données à jour à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),horsLigne);
+  }).catch(function(e){$('loader').style.display='none';toast(errMsg(e),1)}).then(function(){actuEnCours=false});
+};
 
 window.addEventListener('resize',function(){clearTimeout(window._rz);window._rz=setTimeout(renderCharts,200)});
-go('dash'); load();
+go('dash');
+load().then(function(){var o='';try{o=sessionStorage.getItem('conso_onglet')||'';sessionStorage.removeItem('conso_onglet')}catch(e){}if(B&&o&&o!=='dash')go(o)});
 
 /* ============ Photovoltaïque ============ */
 var PV={mois:null,data:null};
