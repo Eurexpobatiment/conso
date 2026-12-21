@@ -304,7 +304,7 @@
   /* ---------- Gaz partagé entre évènements simultanés ----------
    * Le gaz vient du compteur GRDF du site : quand plusieurs évènements ont lieu le même jour, le gaz de ce jour est
    * réparti entre eux : gros compteur (chaufferie + rooftops du hall 7) au prorata des surfaces chauffées au gaz (halls 4.2 / 4.3
-   * exclus), petit compteur (cuisines, ateliers, bureaux) au prorata de toute la surface louée ; salon sans chauffage : aucun gaz. s.gazSite garde le gaz du site entier sur les jours de l'évènement,
+   * exclus), petit compteur (cuisines, ateliers, bureaux) au prorata de toute la surface louée ; hall 7 seul sans chauffage : aucun gaz. s.gazSite garde le gaz du site entier sur les jours de l'évènement,
    * s.gaz devient la part de l'évènement, s.simultanes liste les autres évènements présents en même temps.
    * Les valeurs de gaz saisies à la main (jours absents de Conso_Site) ne sont pas touchées. */
   function surfaceLouee_(s, hallsSurf) {
@@ -405,10 +405,11 @@
     (srv.site || []).forEach(function (r) { if (estJour(r.d) && r.g !== null && r.g !== undefined) gJour[r.d] = r.g; });
     var L = salons.filter(function (s) { return estJour(s.debut) && estJour(s.fin); })
       .map(function (s) { return { s: s, a: gazA_(s), b: dayNum_(s.fin), surf: surfaceLouee_(s, hallsSurf), sansGaz: sansGaz_(s), h7: hall7_(s), nc: s.chauffeGaz === false }; });
-    // salon non chauffé (mode freecooling / sans prestation ou rafraîchissement, sinon d'après la météo) : aucun gaz affecté,
-    // ni gros compteur (chaudières + rooftops du hall 7), ni petit compteur (cuisines, ateliers, bureaux) ; la part du petit compteur
-    // des évènements chauffés présents en même temps ne change pas, le reste du gaz n'est affecté à aucun évènement (il reste dans le gaz total du parc)
-    L.forEach(function (x) { if (x.nc) x.sansGaz = true; x.sansGazHalls = sansGaz_(x.s); });
+    // salon non chauffé (mode freecooling / sans prestation ou rafraîchissement, sinon d'après la météo) : aucune part du gros
+    // compteur (chaudières + rooftops du hall 7), seulement sa part du petit compteur (cuisines, ateliers, bureaux).
+    // Hall 7 seul et non chauffé (nc7) : aucun gaz du tout, le gaz n'y sert qu'au chauffage ; la part des autres évènements ne change pas,
+    // le reste n'est affecté à aucun évènement (il reste dans le gaz total du parc)
+    L.forEach(function (x) { if (x.nc) x.sansGaz = true; x.nc7 = x.nc && hall7Seul_(x.s); x.sansGazHalls = sansGaz_(x.s); });
     // salons du hall 7 seul avec le compteur gaz du hall relevé : gaz de chauffage mesuré, réparti sur ses jours ;
     // ce gaz est retiré du gaz des chaudières partagé entre les autres salons
     var mesJour = {};
@@ -434,7 +435,7 @@
     });
     L.forEach(function (x) {
       var s = x.s;
-      s.gazSite = s.gaz; s.gazPart = ''; s.gazMesureUtilise = !!x.mes; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz; s.gazNonChauffe = x.nc;
+      s.gazSite = s.gaz; s.gazPart = ''; s.gazMesureUtilise = !!x.mes; s.simultanes = []; s.gazJours = {}; s.sansGaz = x.sansGaz; s.gazNonChauffe = x.nc7;
       s.gazExces = ''; s.gazChaudSite = ''; s.gazExcesJours = {}; s.gazSansDetail = 0; s.gazRooftopsSite = ''; s.gazChaufUtilise = false;
       var autres = L.filter(function (y) { return y !== x && y.a <= x.b && y.b >= x.a; });
       s.simultanes = autres.map(function (y) {
@@ -482,7 +483,7 @@
       }
       s.gazExces = x.sansGaz ? 0 : Math.round(exces * 1000) / 1000;   // part du salon dans le gaz des chaudières (ou gaz mesuré du hall 7)
       s.gazPetit = Math.round(petit * 1000) / 1000;                   // part du salon dans le petit compteur (cuisines, ateliers, bureaux)
-      if (x.nc) {   // salon sans chauffage : aucun gaz affecté à l'évènement
+      if (x.nc7) {   // hall 7 sans chauffage : aucun gaz affecté à l'évènement
         s.gaz = 0; s.gazPetit = 0; s.gazPart = 0;
         Object.keys(petitJ).forEach(function (j) { s.gazJours[j] = 0; });
         return;
