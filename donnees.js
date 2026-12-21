@@ -152,6 +152,7 @@
 
   function prets() {
     return demarrage.then(function () { return withTimeout(pret, 25000, 'Firebase ne répond pas : la toute première ouverture sur cet appareil demande internet.'); })
+      .then(function () { return window.CONSO_PV && window.CONSO_PV.attendre(); })   // PV parking / hall 4.3 des salons
       .then(function () {
         if (!D.salons.length && !D.lignes.length) throw new Error('Aucune donnée dans Firebase : la copie du classeur (copierVersFirebase) n\'est pas encore faite.');
       });
@@ -238,7 +239,7 @@
   /** Relit tout de suite les données publiées par le script (après une action du script) */
   function relireServeur() {
     return F.getDocFromServer(F.doc(db, 'ConsoServeur', 'donnees')).then(function (s) {
-      if (s.exists()) { D.srv = JSON.parse(s.data().json || '{}'); D.srvSiteBrut = D.srv.site || []; fusionSite(); }
+      if (s.exists()) { D.srv = JSON.parse(s.data().json || '{}'); D.srvSiteBrut = D.srv.site || []; D.srvParkingBrut = D.srv.parking || {}; D.srvH43Brut = D.srv.h43 || {}; fusionSite(); if (window.CONSO_PV) window.CONSO_PV.versSrv(); }
     }).catch(function () {});
   }
 

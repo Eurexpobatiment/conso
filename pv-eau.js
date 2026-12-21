@@ -54,7 +54,8 @@
         if (d.id === 'indispo') ind = x.l || {};
         else { Object.assign(j, x.j || {}); Object.assign(m, x.m || {}); }
       });
-      PV.j = j; PV.m = m; PV.ind = ind; PV.pret = true;
+      PV.j = j; PV.m = m; PV.ind = ind;
+      if (s.size || !s.metadata.fromCache) PV.pret = true;   // copie locale vide (1re ouverture) : attendre le serveur
       versSrv();
     }, function (e) { console.warn('ConsoPV : ' + (e && e.message)); PV.pret = true; });
   }
@@ -295,6 +296,10 @@
   window.CONSO_PV = {
     init: function (ctx) { C = ctx; ecouter(); },
     versSrv: function () { if (C) versSrv(); },
+    /** Attend la production PV avant de calculer les salons (6 s au plus, pour ne pas bloquer l'ouverture hors connexion) */
+    attendre: function () {
+      return new Promise(function (ok) { var n = 0; (function v() { if (PV.pret || ++n > 60) ok(); else setTimeout(v, 100); })(); });
+    },
     pvMois: pvMois, pvEnregistrer: pvEnregistrer, pvSupprimerIndispo: pvSupprimerIndispo, getEauSynthese: getEauSynthese,
     _interne: { jour: jour, dh: dh, PV: PV, moisCalc: moisCalc, heuresParJour: heuresParJour }
   };
