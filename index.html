@@ -658,14 +658,16 @@ if(v==='eau'&&window.chargerOngletEau&&!window.__eauOk){window.__eauOk=1;charger
 /* ============ Tableau de bord ============ */
 function renderDash(){
   var ss=B.salons, sum=function(f){return ss.reduce(function(t,s){var v=f(s);return t+(isNum(v)?v:0)},0)};
-  var elec=sum(function(s){return s.ind.elec}), gaz=sum(function(s){return s.gaz}), eg=sum(function(s){return s.ind.elecGaz}), pv=sum(function(s){return s.ind.pvSite});
+  var elec=sum(function(s){return s.ind.elec}), eg=sum(function(s){return s.ind.elecGaz}), pv=sum(function(s){return s.ind.pvSite});
   var den=sum(function(s){return (s.ind.surfaceLouee&&s.ind.jours)?s.ind.surfaceLouee*s.ind.jours:0});
   var egPond=sum(function(s){return (s.ind.surfaceLouee&&s.ind.jours)?s.ind.elecGaz:0});
   // confort réel : part moyenne des relevés de température des halls dans la plage de confort (salons qui ont des relevés)
   var conf=ss.filter(function(s){return s.ind.temp&&isNum(s.ind.temp.pctConfort)}), confMoy=conf.length?conf.reduce(function(t,s){return t+s.ind.temp.pctConfort},0)/conf.length:'';
-  var cvcGaz=sum(function(s){return s.ind.cvcGaz}), enedis=sum(function(s){return s.elecParc});
+  var cvcGaz=sum(function(s){return s.ind.cvcGaz}), enedis='', gaz='';
+  // élec Enedis et gaz : totaux du site sur l'année (relevés journaliers, avec ou sans salon), comme la courbe des consommations globales
+  (B.site||[]).forEach(function(r){if(!r||!r.d||r.d.slice(0,4)!==String(B.params.annee))return;if(isNum(r.e))enedis=(enedis||0)+r.e;if(isNum(r.g))gaz=(gaz||0)+r.g});
   var co2=sum(function(s){try{var C=M.bilanCarbone(s,B.params);return C&&C.ok?C.total:''}catch(e){return ''}});
-  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis (MWh)'],[gaz,'Total gaz (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
+  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis '+B.params.annee+' (MWh)'],[gaz,'Total gaz '+B.params.annee+' (MWh)'],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
     [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
   $('kpis').innerHTML=K.map(function(k){if(k[2]==='inj'||k[2]==='auto')return '<div class="kpi"><div class="v" id="kpi_'+k[2]+'">…</div><div class="l">'+k[1]+'</div></div>';return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
   // alertes

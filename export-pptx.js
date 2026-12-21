@@ -155,8 +155,9 @@
     // carbone
     var cE = sum(D.salons, function (s) { return s.co2 && s.co2.elec; }), cG = sum(D.salons, function (s) { return s.co2 && s.co2.gaz; }), cD = sum(D.salons, function (s) { return s.co2 && s.co2.dech; });
     A.co2 = { elec: cE, gaz: cG, dech: cD, tot: cE + cG + cD, fac: P.carboneElec > 0 ? P.carboneGaz / P.carboneElec : null };
-    var eTot = D.tot.enedis + D.tot.gaz;
-    if (A.co2.tot > 0) A.co2Txt = 'Bilan carbone des salons : ' + nf(A.co2.tot) + ' tonnes de CO₂. Le gaz en produit ' + pcs(cG / A.co2.tot) + (eTot > 0 ? ' alors qu\'il ne représente que ' + pcs(D.tot.gaz / eTot) + ' de l\'énergie consommée' : '') + (A.co2.fac ? ' : un MWh de gaz émet environ ' + nf(A.co2.fac) + ' fois plus qu\'un MWh d\'électricité.' : '.');
+    // part du gaz : mêmes quantités que le bilan carbone (l'élec du parc additionnée par salon compterait plusieurs fois les salons simultanés)
+    var qE = P.carboneElec > 0 ? cE / P.carboneElec : 0, qG = P.carboneGaz > 0 ? cG / P.carboneGaz : 0, eTot = qE > 0 && qG > 0 ? qE + qG : 0;
+    if (A.co2.tot > 0) A.co2Txt = 'Bilan carbone des salons : ' + nf(A.co2.tot) + ' tonnes de CO₂. Le gaz en produit ' + pcs(cG / A.co2.tot) + (eTot > 0 ? ' alors qu\'il ne représente que ' + pcs(qG / eTot) + ' de l\'énergie des salons' : '') + (A.co2.fac ? ' : un MWh de gaz émet environ ' + nf(A.co2.fac) + ' fois plus qu\'un MWh d\'électricité.' : '.');
     // températures
     var TC = F.filter(function (s) { return s.temp; });
     if (TC.length) {
@@ -272,8 +273,8 @@
       var t = D.tot, tu = [
         [String(D.nbSalons), 'Salons suivis', F.length + ' terminés à ce jour'],
         [nf(t.cvcGaz), 'MWh pour chauffer et climatiser les halls', 'électricité de la climatisation et de la ventilation + gaz'],
-        [nf(t.enedis), 'MWh d\'électricité pendant les salons', 'achetée au réseau (Enedis), tout le parc'],
-        [nf(t.gaz), 'MWh de gaz pendant les salons', 'chaudières, rooftops et cuisines'],
+        D.site ? [nf(D.site.te), 'MWh d\'électricité depuis le 1er janvier', 'achetée au réseau (Enedis), tout le parc, avec ou sans salon'] : ['—', 'MWh d\'électricité depuis le 1er janvier', 'relevés du site indisponibles'],
+        D.site ? [nf(D.site.tg), 'MWh de gaz depuis le 1er janvier', 'chaudières, rooftops et cuisines, avec ou sans salon'] : ['—', 'MWh de gaz depuis le 1er janvier', 'relevés du site indisponibles'],
         [nf(t.co2), 'tonnes de CO₂', 'bilan carbone des salons (énergie + déchets)', K.ardoise],
         [D.pv && isN(D.pv.inj) ? nf(D.pv.inj) : '—', 'MWh solaires injectés sur le réseau', 'production vendue en ' + an, K.orange],
         [D.pv && isN(D.pv.auto) ? nf(D.pv.auto) : '—', 'MWh solaires consommés sur place', 'parkings et hall 4.3', K.orange],
