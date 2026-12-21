@@ -411,6 +411,7 @@
       else C.conso.push(noms + ' Gaz non réparti (saisie manuelle ou surface manquante) : compté en entier.');
     }
     if (s.gazNonChauffe) C.conso.push('Hall 7 sans chauffage : aucun gaz ne lui est affecté.');
+    else if (s.sansGaz && s.chauffeGaz === false) C.conso.push('Évènement sans chauffage : pas de gaz de chauffage ; seule la part cuisines / ateliers / bureaux est affectée à ce salon (' + fr_(gaz) + ' MWh).');
     else if (s.sansGaz) C.conso.push('Halls 4.2 / 4.3 chauffés à l\'électricité : pas de gaz de chauffage ; seule la part cuisines / ateliers / bureaux est affectée à ce salon (' + fr_(gaz) + ' MWh).');
     var usages = o.cvc + o.fm + o.ecl;
     if (o.elec > 0 || usages > 0) {
@@ -726,7 +727,7 @@
       [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
       [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
       [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
-      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (somme des deux compteurs GRDF, tout le site, ' + (s.gazDebut && s.gazDebut < s.debut ? 'de la veille de l\'ouverture, relance du chauffage, à la fermeture' : 'sur les jours du salon') + ') · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.gazNonChauffe ? ', hall 7 sans chauffage' : s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
+      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (somme des deux compteurs GRDF, tout le site, ' + (s.gazDebut && s.gazDebut < s.debut ? 'de la veille de l\'ouverture, relance du chauffage, à la fermeture' : 'sur les jours du salon') + ') · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.gazNonChauffe ? ', hall 7 sans chauffage' : s.sansGaz && s.chauffeGaz === false ? ', cuisines / ateliers / bureaux seulement (évènement sans chauffage)' : s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
       [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (compteur GRDF, chaudières + rooftops, tout le site)'],
       [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (compteur GRDF, tout le site)'],
       [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
