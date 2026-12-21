@@ -81,6 +81,9 @@
       meteoCleOk: !!s.meteoCleOk,
       carboneElec: num_(p.CarboneElec) === '' ? CARBONE_ELEC : num_(p.CarboneElec),
       carboneGaz: num_(p.CarboneGaz) === '' ? CARBONE_GAZ : num_(p.CarboneGaz),
+      // tarifs de l'énergie (€ HT par kWh), pour les coûts des salons et le graphique en € (Réglages)
+      prixElec: num_(p.PrixElec) === '' ? 0.17 : num_(p.PrixElec),
+      prixGaz: num_(p.PrixGaz) === '' ? 0.111 : num_(p.PrixGaz),
       // consignes de rafraîchissement propres à certains salons : { id du salon: °C } (Réglages, champ ConsignesFroid)
       consignesFroid: p.ConsignesFroid && typeof p.ConsignesFroid === 'object' ? p.ConsignesFroid : {},
       // productions de froid partagées : { id du salon: [id des lignes de production de froid qui l'ont alimenté] }
@@ -113,6 +116,18 @@
     return o;
   }
   /** Bilan carbone d'un salon calculé (s.ind présent) : électricité des halls (TGBT, sinon élec parc), gaz (part du salon), déchets */
+  /* Coûts de l'énergie d'un salon (€ HT) : élec parc (Enedis) et gaz, aux tarifs des Réglages.
+     Gaz : part de l'évènement (gaz réparti entre évènements simultanés) et gaz total parc sur la période. */
+  function coutsEnergie(s, P) {
+    var n = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; };
+    var pe = n(P && P.prixElec), pg = n(P && P.prixGaz), e = n(s.elecParc), g = n(s.gaz), gs = n(s.gazSite !== undefined ? s.gazSite : s.gaz);
+    var c = { prixElec: pe, prixGaz: pg,
+      elec: e !== null && pe !== null ? e * 1000 * pe : null,
+      gaz: g !== null && pg !== null ? g * 1000 * pg : null,
+      gazParc: gs !== null && pg !== null ? gs * 1000 * pg : null };
+    c.total = c.elec === null && c.gaz === null ? null : (c.elec || 0) + (c.gaz || 0);
+    return c;
+  }
   function bilanCarbone(s, P) {
     var o = s.ind || {}, B = { postes: [], dechets: [], elecSrc: '', total: 0, totalDechets: 0, tonnes: 0 };
     var elec = '', src = '';
@@ -1209,7 +1224,7 @@
   root.M = {
     getBootstrap: getBootstrap, getSalonCalcule: getSalonCalcule, getReleves: getReleves,
     preparerSalon: preparerSalon, nettoyerLigne: nettoyerLigne, cfgLigne: cfgLigne, ligneAu: ligneAu, cinq: cinq, num: num_, iso: iso_, maintenant: maintenant,
-    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, CATEGORIES: CATEGORIES, ORDRE_CAT: ORDRE_CAT, PROD_FROID: PROD_FROID, modeleT: modeleT, pointsSignature: pointsSignature_, mots: mots, bilanCarbone: bilanCarbone, DECHETS_DEFAUT: DECHETS_DEFAUT,
+    defaultCorr: defaultCorr_, SALON_KEYS: SALON_KEYS, CATEGORIES: CATEGORIES, ORDRE_CAT: ORDRE_CAT, PROD_FROID: PROD_FROID, modeleT: modeleT, pointsSignature: pointsSignature_, mots: mots, bilanCarbone: bilanCarbone, coutsEnergie: coutsEnergie, DECHETS_DEFAUT: DECHETS_DEFAUT,
     /* pour rapports.js : tous les salons calculés (toutes années) et les données de base */
     tousCalcules: function (D) {
       return tout(D);

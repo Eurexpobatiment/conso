@@ -1088,6 +1088,11 @@ function gazGtcTuile(s,o){ // compteur gaz de la chaufferie relevé à la GTC (a
   var v=isNum(o.gazChaufMesure)?fmt(o.gazChaufMesure)+' MWh':'<span class="badge warn">relevé '+(av===null?'avant':'après')+' à saisir</span>';
   return [['Compteur gaz GTC chaufferie',v+mut('index '+idx.join(' → ')+' (dizaines de m³)')+(isNum(o.gazRooftops)?mut('rooftops hall 7 : '+fmt(o.gazRooftops)+' MWh sur les jours du salon (gros compteur GRDF − chaufferie)'+(o.gazChaufUtilise?' · utilisé pour le gaz de chauffage du salon':'')):'')]];
 }
+function coutTuiles(s){ // coûts de l'énergie du salon aux tarifs des Réglages (€ HT)
+  var C=M.coutsEnergie(s,B.params), eur=function(v){return isNum(v)?fmt(v,0)+' € HT':'—'}, mut=function(x){return '<div class="muted" style="font-weight:400;font-size:12px">'+x+'</div>'}, pk=function(v){return fmt(v,3).replace(/0+$/,'').replace(/,$/,'')};
+  return [['Coût de l\'électricité',eur(C.elec)+mut('élec parc (Enedis) '+fmt(s.elecParc)+' MWh × '+pk(C.prixElec)+' € HT/kWh')],
+    ['Coût du gaz',eur(C.gaz)+mut('part de l\'évènement '+fmt(s.gaz)+' MWh × '+pk(C.prixGaz)+' € HT/kWh'+(isNum(C.gazParc)&&Math.abs(C.gazParc-(C.gaz||0))>0.5?' · gaz total parc : '+fmt(C.gazParc,0)+' € HT':''))]];
+}
 function renderSalonRes(s){
   var o=s.ind;
   if(!o){$('psResCard').style.display='none';$('psTgbtCard').style.display='none';$('psTempCard').style.display='none';$('psCarbCard').style.display='none';$('psBanner').innerHTML='';return}
@@ -1097,7 +1102,7 @@ function renderSalonRes(s){
   var frEc=froidEcart(s), frTxt=Math.abs(frEc.v)>0.005?'<div class="muted" style="font-weight:400;font-size:12px">'+(frEc.v<0?'après '+fmt(-frEc.v)+' MWh de froid cédés à '+esc(frEc.noms.join(', ')):'dont '+fmt(frEc.v)+' MWh de froid reçus de '+esc(frEc.noms.join(', ')))+'</div>':'';
   var R=[['Élec halls',fmt(o.elec)+' MWh'+frTxt],['CVC',fmt(o.cvc)+' MWh'+frTxt],['Force motrice',fmt(o.fm)+' MWh'],['Éclairage',fmt(o.ecl)+' MWh'],['Autres',fmt(o.autres)+' MWh'],
     ['Élec CVC + gaz',fmt(o.cvcGaz)+' MWh'+(o.gazCuisine>0.005?'<div class="muted" style="font-weight:400;font-size:12px">dont gaz de chauffage '+fmt(o.gazChauffage)+' MWh'+(isNum(o.gazMesure)?' (mesuré au compteur gaz du hall 7)':'')+'</div>':'')],['Élec parc (Enedis)',fmt(s.elecParc)+' MWh'],].concat([['Prod PV parking',fmt(o.pvParking)+' MWh'],['Prod PV hall 4.3 ('+(o.pvHallSrc||'TGBT')+')',fmt(o.pvHall)+' MWh'],['Prod PV site (autoconsommation)',fmt(o.pvSite)+' MWh'],
-    ['Gaz TOTAL PARC',isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?fmt(s.gazSite!==undefined?s.gazSite:s.gaz)+' MWh<div style="font-size:13px;margin-top:2px">part de l\'évènement : <b>'+fmt(s.gaz)+' MWh</b>'+(s.gazPart!==''&&s.gazPart!==undefined?' ('+Math.round(s.gazPart*100)+' %)':'')+(s.sansGaz?' (cuisines / ateliers / bureaux seulement : halls 4.2 / 4.3 chauffés à l\'électricité)':'')+'</div>'+(isNum(s.gaz)&&s.gaz>0&&o.gazCuisineMode==='tout'?'<div class="muted" style="font-weight:400;font-size:12px">salon sans chauffage : rien en chauffage</div>':'')+'<div class="muted" style="font-weight:400;font-size:12px">somme des deux compteurs GRDF (chaufferie / hall 7 + cuisine / ateliers / bureaux), tout le site, en journées gazières (6 h → 6 h)'+(s.gazDebut&&s.gazDebut<s.debut?', de la veille de l\'ouverture ('+dfr(s.gazDebut)+', relance du chauffage) à la fermeture':' sur les jours du salon')+'</div>':'—'],['Gaz Chaufferie / Hall 7',(isNum(o.gazChaudSite)?fmt(o.gazChaudSite)+' MWh':'—')+'<div class="muted" style="font-weight:400;font-size:12px">compteur GRDF'+(isNum(o.gazChaudSite)?' · chaudières + rooftops du hall 7, tout le site'+(o.gazSansDetail?' · <span class="badge bad">'+o.gazSansDetail+' j sans détail par compteur</span>':''):'')+'</div>'],['Gaz Cuisine / Atelier / Bureaux',(isNum(o.gazChaudSite)&&isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?fmt(Math.max(0,(s.gazSite!==undefined?s.gazSite:s.gaz)-o.gazChaudSite))+' MWh':'—')+'<div class="muted" style="font-weight:400;font-size:12px">compteur GRDF'+(isNum(o.gazChaudSite)&&isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?' · total parc − chaufferie / hall 7, tout le site':'')+'</div>'],].concat(gazGtcTuile(s,o)).concat([['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
+    ['Gaz TOTAL PARC',isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?fmt(s.gazSite!==undefined?s.gazSite:s.gaz)+' MWh<div style="font-size:13px;margin-top:2px">part de l\'évènement : <b>'+fmt(s.gaz)+' MWh</b>'+(s.gazPart!==''&&s.gazPart!==undefined?' ('+Math.round(s.gazPart*100)+' %)':'')+(s.sansGaz?' (cuisines / ateliers / bureaux seulement : halls 4.2 / 4.3 chauffés à l\'électricité)':'')+'</div>'+(isNum(s.gaz)&&s.gaz>0&&o.gazCuisineMode==='tout'?'<div class="muted" style="font-weight:400;font-size:12px">salon sans chauffage : rien en chauffage</div>':'')+'<div class="muted" style="font-weight:400;font-size:12px">somme des deux compteurs GRDF (chaufferie / hall 7 + cuisine / ateliers / bureaux), tout le site, en journées gazières (6 h → 6 h)'+(s.gazDebut&&s.gazDebut<s.debut?', de la veille de l\'ouverture ('+dfr(s.gazDebut)+', relance du chauffage) à la fermeture':' sur les jours du salon')+'</div>':'—'],['Gaz Chaufferie / Hall 7',(isNum(o.gazChaudSite)?fmt(o.gazChaudSite)+' MWh':'—')+'<div class="muted" style="font-weight:400;font-size:12px">compteur GRDF'+(isNum(o.gazChaudSite)?' · chaudières + rooftops du hall 7, tout le site'+(o.gazSansDetail?' · <span class="badge bad">'+o.gazSansDetail+' j sans détail par compteur</span>':''):'')+'</div>'],['Gaz Cuisine / Atelier / Bureaux',(isNum(o.gazChaudSite)&&isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?fmt(Math.max(0,(s.gazSite!==undefined?s.gazSite:s.gaz)-o.gazChaudSite))+' MWh':'—')+'<div class="muted" style="font-weight:400;font-size:12px">compteur GRDF'+(isNum(o.gazChaudSite)&&isNum(s.gazSite!==undefined?s.gazSite:s.gaz)?' · total parc − chaufferie / hall 7, tout le site':'')+'</div>'],].concat(coutTuiles(s)).concat(gazGtcTuile(s,o)).concat([['Surface louée',fmt(o.surfaceLouee,0)+' m²'],['Jours',fmt(o.jours,0)],['DJU retenus',fmt(o.djuRetenus,1)+(s.djuForces!==''?' (forcés)':'')],
     ['DJU / jour',fmt(o.djuJour,2)],['DJF / jour'+(isNum(o.consigneFroid)?' <span class="muted" style="font-weight:400">(consigne '+fmt(o.consigneFroid,1)+' °C)</span>':''),fmt(o.djfJour,2)],['kWh / m² / jour (global : élec + gaz)',fmt(o.kwhM2Jour,3)],['Mode de chauffage',catTxt(s)],[o.perf&&o.perf.cat?esc(o.perf.lib):'Indicateur de performance',perfTxt(o)],['T extérieure moyenne',isNum(o.tmoyExt)?fmt(o.tmoyExt,1)+' °C':'—'],['Prévision',isNum(o.prevision)?fmt(o.prevision)+' MWh'+(o.prevDetail?' <span class="muted" style="font-weight:400">socle '+fmt(o.prevDetail.socle,1)+' + chauffage '+fmt(o.prevDetail.chauffage,1)+' + rafraîch. '+fmt(o.prevDetail.clim,1)+'</span>':o.prevSource?' <span class="muted" style="font-weight:400">'+(o.prevSource.type==='edition'?'d\'après '+esc(o.prevSource.salon)+' ('+dfr(o.prevSource.debut)+')':'médiane de '+o.prevSource.n+' salons du même mode')+' : '+fmt(o.prevSource.r,3)+' kWh/m²/j'+(isNum(o.prevModele)?' · modèle : '+fmt(o.prevModele)+' MWh':'')+'</span>':''):fmt(o.prevision)],
     ['Écart / prévision',pct(o.ecart)],
     ['Lignes saisies',o.lignesSaisies+(o.lignesIncompletes?' · '+o.lignesIncompletes+' incomplète(s)':'')]]));
@@ -1768,7 +1773,8 @@ $('grdfBtn').onclick=grdfAnalyser;
 /* ============ Réglages ============ */
 var PFIELDS=[['Annee','Année de suivi','annee'],['BaseDJU','Base DJU chauffage (°C)','baseDJU'],['SeuilDJF','Seuil DJF rafraîchissement (°C)','seuilDJF'],
   ['SeuilHiver','Salon d\'hiver et ratio kWh/m²/DJU à partir de (DJU / jour)','seuilHiver'],['SeuilEte','Salon d\'été à partir de (DJF / jour)','seuilEte'],
-  ['CibleHiver','Cible hiver — chauffage (kWh/m²/DJU)','cibleHiver'],['CibleEte','Cible été — rafraîchissement (kWh/m²/jour, élec CVC)','cibleEte'],['CibleMi','Cible mi-saison — freecooling (kWh/m²/jour)','cibleMi']];
+  ['CibleHiver','Cible hiver — chauffage (kWh/m²/DJU)','cibleHiver'],['CibleEte','Cible été — rafraîchissement (kWh/m²/jour, élec CVC)','cibleEte'],['CibleMi','Cible mi-saison — freecooling (kWh/m²/jour)','cibleMi'],
+  ['PrixElec','Prix de l\'électricité (€ HT / kWh)','prixElec'],['PrixGaz','Prix du gaz (€ HT / kWh)','prixGaz']];
 var PREVFIELDS=[['PrevSocle','Socle (kWh/m²/jour)','prevSocle'],['CoeffPrev','Chauffage (kWh/m²/DJU)','coeffPrev'],['PrevClim','Rafraîchissement (kWh/m²/DJF)','prevClim']];
 function renderPrevReglages(p){
   var A=p.modeleAuto||{},f3=function(v){return isNum(v)?fmt(v,3):'—'};
@@ -1850,7 +1856,7 @@ $('btnRapport').onclick=function(){
   if(!editSalon||!editSalon.id)return;
   var ch=chapitresChoisis();
   $('psRapport').innerHTML='<div class="banner info"><b>Chapitres du rapport</b> <a href="#" id="rpTous">tous</a> · <a href="#" id="rpAucun">aucun</a><div class="chaps" id="rpChaps">'
-    +CHAPITRES.map(function(c){return '<label><input type="checkbox" value="'+c[0]+'"'+(ch[c[0]]!==false?' checked':'')+'> '+esc(c[1])+'</label>'}).join('')+'</div>'
+    +CHAPITRES.map(function(c){return '<label><input type="checkbox" value="'+c[0]+'"'+((c[0]==='couts'?ch.couts===true:ch[c[0]]!==false)?' checked':'')+'> '+esc(c[1])+'</label>'}).join('')+'</div>'
     +'<button type="button" class="btn sm" id="rpDl">Enregistrer sur l\'ordinateur…</button> '
     +'<button type="button" class="btn sm" id="rpNo">Annuler</button></div>';
   $('rpNo').onclick=function(){$('psRapport').innerHTML=''};
@@ -1859,7 +1865,7 @@ $('btnRapport').onclick=function(){
   $('rpDl').onclick=function(){genRapport_('fichier')};
 };
 var CHAPITRES=[['plan','Plan des halls'],['synthese','Synthèse'],['chiffres','Chiffres clés'],['temp','Confort thermique (conditions extérieures et températures des halls)'],
-  ['conso','Consommations'],['jours','Détail jour par jour'],['perf','Performance énergétique'],['signature','Signature énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['qualite','Fiabilité des données']];
+  ['conso','Consommations'],['jours','Détail jour par jour'],['perf','Performance énergétique'],['signature','Signature énergétique'],['editions','Comparaison avec les éditions précédentes'],['carbone','Bilan carbone'],['couts','Coûts énergétiques (élec et gaz, € HT)'],['qualite','Fiabilité des données']];
 function chapitresChoisis(){try{var o=JSON.parse(localStorage.getItem('conso_chapitres')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}}
 function genRapport_(mode){
   if(!editSalon||!editSalon.id)return;
@@ -2162,8 +2168,13 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     var eg = document.getElementById('chSalonsEG'), k = document.getElementById('chKwhM2');
     if (eg) {
       var c = eg.closest('.card');
-      c.querySelector('h2').textContent = 'Élec parc (Enedis) et gaz par salon (MWh)';
-      c.querySelector('.legend').innerHTML = '<span><i style="background:var(--s1)"></i>Élec parc (Enedis)</span><span><i style="background:var(--s3)"></i>Gaz</span>';
+      var eu = uniteEG() === 'eur';
+      c.querySelector('h2').textContent = 'Élec parc (Enedis) et gaz par salon (' + (eu ? '€ HT' : 'MWh') + ')';
+      c.querySelector('.legend').innerHTML = '<span><i style="background:var(--s1)"></i>Élec parc (Enedis)</span><span><i style="background:var(--s3)"></i>Gaz</span>' +
+        '<span id="egUnite" style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">' +
+        '<span class="chip' + (eu ? '' : ' on') + '" data-u="mwh" style="padding:2px 9px;font-size:12px">MWh</span>' +
+        '<span class="chip' + (eu ? ' on' : '') + '" data-u="eur" style="padding:2px 9px;font-size:12px" title="' + esc('Élec ' + fmt(B.params.prixElec, 3) + ' € HT/kWh · gaz ' + fmt(B.params.prixGaz, 3) + ' € HT/kWh (Réglages)') + '">€ HT</span></span>';
+      document.getElementById('egUnite').onclick = function (e) { var u = e.target.closest && e.target.closest('[data-u]'); if (!u) return; try { localStorage.setItem('conso_eg_unite', u.getAttribute('data-u')); } catch (x) {} titres(); drawEG(); };
     }
     if (k) {
       var c2 = k.closest('.card');
@@ -2172,21 +2183,26 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     }
   }
 
-  /* 1. Barres séparées Enedis / gaz */
+  function uniteEG() { try { return localStorage.getItem('conso_eg_unite') === 'eur' ? 'eur' : 'mwh'; } catch (e) { return 'mwh'; } }
+  /* 1. Barres séparées Enedis / gaz (MWh ou € HT aux tarifs des Réglages) */
   function drawEG() {
     var box = document.getElementById('chSalonsEG'); if (!box || !B) return;
     var ss = B.salons.filter(function (s) { return (isNum(s.elecParc) && s.elecParc > 0) || (isNum(s.gaz) && s.gaz > 0); });
     if (!ss.length) { box.innerHTML = '<div class="empty">Pas encore de consommation.</div>'; return; }
     var W = box.clientWidth || 600, lab = Math.min(150, Math.max(90, W * 0.28)), rowH = 30, top = 6,
         H = top + ss.length * rowH + 22, pw = W - lab - 12;
+    var eu = uniteEG() === 'eur', Pp = B.params || {};
     var v = function (x) { return isNum(x) ? x : 0; };
-    var gS = function (s) { return s.gazSite !== undefined ? s.gazSite : s.gaz; };   // compteur du site (gaz non réparti)
-    var mx = niceMax(Math.max.apply(null, ss.map(function (s) { return Math.max(v(s.elecParc), v(gS(s))); }))), tk = ticks(0, mx, 4); mx = tk[tk.length - 1];
+    var gS0 = function (s) { return s.gazSite !== undefined ? s.gazSite : s.gaz; };   // compteur du site (gaz non réparti)
+    var eP = function (s) { return eu ? v(s.elecParc) * 1000 * v(Pp.prixElec) : s.elecParc; };
+    var gS = function (s) { return eu ? v(gS0(s)) * 1000 * v(Pp.prixGaz) : gS0(s); };
+    var uT = eu ? ' € HT' : ' MWh', fT = function (x) { return eu ? fmt(x, 0) : fmt(x); };
+    var mx = niceMax(Math.max.apply(null, ss.map(function (s) { return Math.max(v(eP(s)), v(gS(s))); }))), tk = ticks(0, mx, 4); mx = tk[tk.length - 1];
     var X = function (x) { return lab + Math.max(0, x) / mx * pw; }, g = '';
-    tk.forEach(function (t) { g += '<line class="grid" x1="' + X(t) + '" x2="' + X(t) + '" y1="' + top + '" y2="' + (H - 20) + '"/><text x="' + X(t) + '" y="' + (H - 6) + '" text-anchor="middle">' + t.toLocaleString('fr-FR') + '</text>'; });
+    tk.forEach(function (t) { g += '<line class="grid" x1="' + X(t) + '" x2="' + X(t) + '" y1="' + top + '" y2="' + (H - 20) + '"/><text x="' + X(t) + '" y="' + (H - 6) + '" text-anchor="middle">' + (eu ? (t >= 1000 ? (t / 1000).toLocaleString('fr-FR') + ' k€' : t.toLocaleString('fr-FR') + ' €') : t.toLocaleString('fr-FR')) + '</text>'; });
     var c1 = cssv('--s1'), c2 = cssv('--s3'), mc = Math.floor((lab - 10) / 6.3);
     ss.forEach(function (s, i) {
-      var y = top + i * rowH, we = X(v(s.elecParc)) - lab, wg = X(v(gS(s))) - lab;
+      var y = top + i * rowH, we = X(v(eP(s))) - lab, wg = X(v(gS(s))) - lab;
       g += '<text x="' + (lab - 8) + '" y="' + (y + rowH / 2 + 4) + '" text-anchor="end">' + esc(s.salon.length > mc ? s.salon.slice(0, mc - 1) + '…' : s.salon) + '</text>';
       if (we > 0) g += '<path d="' + barPath(lab, y + 4, we, 10) + '" fill="' + c1 + '"/>';
       if (wg > 0) g += '<path d="' + barPath(lab, y + 16, wg, 10) + '" fill="' + c2 + '"/>';
@@ -2195,7 +2211,8 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
     box.onmousemove = function (e) {
       var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var s = ss[+r];
-      showTip(e, '<b>' + esc(s.salon) + '</b><i style="background:var(--s1)"></i>Élec parc (Enedis) : ' + fmt(v(s.elecParc)) + ' MWh<br><i style="background:var(--s3)"></i>Gaz : ' + fmt(v(gS(s))) + ' MWh<br><span class="muted">Total ' + fmt(v(s.elecParc) + v(gS(s))) + ' MWh' + (s.gazPart !== '' && s.gazPart !== undefined ? ' · compteurs du site, part gaz de l\'évènement ' + fmt(v(s.gaz)) + ' MWh' : '') + '</span>');
+      var gP = eu ? v(s.gaz) * 1000 * v(Pp.prixGaz) : v(s.gaz);
+      showTip(e, '<b>' + esc(s.salon) + '</b><i style="background:var(--s1)"></i>Élec parc (Enedis) : ' + fT(v(eP(s))) + uT + '<br><i style="background:var(--s3)"></i>Gaz : ' + fT(v(gS(s))) + uT + '<br><span class="muted">Total ' + fT(v(eP(s)) + v(gS(s))) + uT + (s.gazPart !== '' && s.gazPart !== undefined ? ' · compteurs du site, part gaz de l\'évènement ' + fT(gP) + uT : '') + (eu ? '<br>Élec ' + fmt(v(s.elecParc)) + ' MWh × ' + fmt(Pp.prixElec, 3) + ' € · gaz ' + fmt(v(gS0(s))) + ' MWh × ' + fmt(Pp.prixGaz, 3) + ' € HT/kWh' : '') + '</span>');
     };
     box.onmouseleave = hideTip;
     box.onclick = function (e) { var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r != null) openSalon(ss[+r].id); };

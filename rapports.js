@@ -681,6 +681,29 @@
     return h;
   }
 
+  /* ---- Coûts énergétiques (€ HT, tarifs des Réglages) : chapitre facultatif, à cocher ---- */
+  function eur_(v) { return isN_(v) ? fr_(v, 0) + ' € HT' : '—'; }
+  function prix_(v) { return isN_(v) ? fr_(v, 3).replace(/0+$/, '').replace(/,$/, '') + ' € HT/kWh' : '—'; }
+  function coutsHtml_(R) {
+    var s = R.s, o = R.o, P = R.P, C = M.coutsEnergie(s, P), h = '<h2>Coûts énergétiques</h2>';
+    if (C.total === null) return h + '<p class="muted">Consommations d\'électricité et de gaz non disponibles pour ce salon.</p>';
+    var surf = o.surfaceLouee, j = o.jours;
+    h += chTuiles_([
+      [eur_(C.elec), 'Électricité parc (Enedis)'],
+      [eur_(C.gaz), 'Gaz' + (isN_(s.gazPart) ? ' (part de l\'évènement)' : '')],
+      [eur_(C.total), 'Total électricité + gaz'],
+      [surf > 0 ? fr_(C.total / surf, 2) + ' € HT' : '—', 'Par m² loué' + (j > 0 ? ' · ' + eur_(C.total / j) + ' par jour' : '')]
+    ], 4);
+    var gp = n0_(s.gaz);
+    h += '<table><tr><th class="l">Énergie</th><th>Consommation (MWh)</th><th>Prix unitaire</th><th>Coût</th><th>Part</th></tr>' +
+      '<tr><td class="l">Électricité parc (Enedis)</td><td>' + u_(s.elecParc, 1) + '</td><td>' + prix_(C.prixElec) + '</td><td><b>' + eur_(C.elec) + '</b></td><td>' + (C.total > 0 ? pc_(n0_(C.elec) / C.total) : '—') + '</td></tr>' +
+      '<tr><td class="l">Gaz' + (isN_(s.gazPart) ? ' (part de l\'évènement, ' + pc_(s.gazPart) + ' du gaz du site)' : '') + '</td><td>' + fr_(gp, 1) + '</td><td>' + prix_(C.prixGaz) + '</td><td><b>' + eur_(C.gaz) + '</b></td><td>' + (C.total > 0 ? pc_(n0_(C.gaz) / C.total) : '—') + '</td></tr>' +
+      '<tr class="tot"><td class="l">Total</td><td>' + fr_(n0_(s.elecParc) + gp, 1) + '</td><td></td><td>' + eur_(C.total) + '</td><td>100 %</td></tr></table>';
+    h += '<div class="muted">Montants hors taxes, estimés à partir des consommations mesurées et de prix moyens du kWh (électricité ' + prix_(C.prixElec) + ', gaz ' + prix_(C.prixGaz) + ' PCS)' +
+      (isN_(C.gazParc) && Math.abs(C.gazParc - n0_(C.gaz)) > 0.5 ? '. Gaz total du parc sur la période : ' + eur_(C.gazParc) : '') + '.</div>';
+    return h;
+  }
+
   function rapportHtml_(R, halls, chap) {
     var s = R.s, o = R.o, t = R.t, C = R.comm, P = R.P;
     var on = function (k) { return !chap || chap[k] !== false; };
@@ -736,6 +759,7 @@
     }
     if (on('editions') && R.editions && R.editions.length) h += rsHtml_(s, R.editions);
     if (on('carbone')) h += carboneHtml_(R);
+    if (chap && chap.couts === true) h += coutsHtml_(R);   // chapitre facultatif : seulement s'il est coché
     if (on('qualite') && C.qualite.length) h += '<h2>Fiabilité des données</h2>' + ul(C.qualite);
     h += chFin_('Rapport du ' + paris() + '. DJU base ' + fr_(P.baseDJU, 0) + ' °C, DJF au-dessus de ' + fr_(P.seuilDJF, 0) + ' °C (station ' + h_(P.meteoStation) + '). ' +
       'Électricité : Enedis ; gaz : GRDF' + (isN_(s.gazPart) ? ', réparti entre évènements simultanés : chaufferie / hall 7 au prorata des surfaces chauffées au gaz (hors halls 4.2 / 4.3), cuisines / ateliers / bureaux au prorata des surfaces louées' : '') + '. ' +
