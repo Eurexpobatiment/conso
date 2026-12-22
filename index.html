@@ -18,6 +18,7 @@
 <script src="simulation.js"></script>
 <script src="sauvegarde.js"></script>
 <script src="export-pptx.js"></script>
+<script src="tableau.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function(){});</script>
 <style>
 :root{
@@ -187,20 +188,20 @@ body.ro #pSalon .form .cap{display:none}
   <section class="view on" id="v-dash">
     <div class="kpis" id="kpis"></div>
     <div id="alerts"></div>
+    <div class="card">
+      <h2>Élec CVC + gaz par salon (MWh)</h2>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Réel</span><span><i style="background:var(--line-2)"></i>Prévision (météo)</span><span><i style="background:var(--s2)"></i>Plus de 20 % au-dessus</span><span id="chSalonsRes"></span>
+        <span id="chSalonsEch" style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">Échelle
+          <span class="chip" data-ech="adaptee" style="padding:2px 9px;font-size:12px" title="Échelle resserrée : les petits salons restent lisibles (graduations non régulières)">Adaptée</span>
+          <span class="chip" data-ech="lineaire" style="padding:2px 9px;font-size:12px" title="Échelle proportionnelle classique">Linéaire</span></span></div>
+      <div class="chartbox tall" id="chSalons"></div>
+    </div>
+    <div class="card">
+      <h2>Élec parc (Enedis) + gaz par salon (MWh)</h2>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Élec parc (Enedis) + gaz</span></div>
+      <div class="chartbox tall" id="chSalonsEG"></div>
+    </div>
     <div class="grid2">
-      <div class="card">
-        <h2>Élec CVC + gaz par salon (MWh)</h2>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Réel</span><span><i style="background:var(--line-2)"></i>Prévision (météo)</span>
-          <span id="chSalonsEch" style="margin-left:auto;display:inline-flex;gap:5px;align-items:center">Échelle
-            <span class="chip" data-ech="adaptee" style="padding:2px 9px;font-size:12px" title="Échelle resserrée : les petits salons restent lisibles (graduations non régulières)">Adaptée</span>
-            <span class="chip" data-ech="lineaire" style="padding:2px 9px;font-size:12px" title="Échelle proportionnelle classique">Linéaire</span></span></div>
-        <div class="chartbox tall" id="chSalons"></div>
-      </div>
-      <div class="card">
-        <h2>Élec parc (Enedis) + gaz par salon (MWh)</h2>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Élec parc (Enedis) + gaz</span></div>
-        <div class="chartbox tall" id="chSalonsEG"></div>
-      </div>
       <div class="card">
         <h2>DJU / DJF mensuels</h2>
         <div class="legend" id="djuLegend"></div>
@@ -674,9 +675,7 @@ function renderDash(){
   var co2=sum(function(s){try{var C=M.bilanCarbone(s,B.params);return C&&C.ok?C.total:''}catch(e){return ''}});
   // coûts du site sur l'année : MWh × 1000 × tarif des Réglages (€ HT / kWh)
   var cout=function(mwh,prix){return isNum(mwh)&&isNum(prix)?mwh*1000*prix:''};
-  var K=[[ss.length,'Salons suivis',0],[cvcGaz,'Élec CVC + gaz (MWh)'],[enedis,'Total élec Enedis '+B.params.annee+' (MWh)'],[gaz,'Total gaz '+B.params.annee+' (MWh)'],[cout(enedis,B.params.prixElec),'Coût élec Enedis '+B.params.annee+' (€ HT)',0],[cout(gaz,B.params.prixGaz),'Coût gaz '+B.params.annee+' (€ HT)',0],[co2,'Total bilan carbone (t CO₂e)',0],['','Total injection réseau '+B.params.annee+' (MWh)','inj'],['','Total autoconso. PV parking + 4.3 '+B.params.annee+' (MWh)','auto'],
-    [den?egPond*1000/den:'','kWh / m² / jour global (pondéré)',2],[confMoy,'Relevés T° dans la plage de confort ('+conf.length+' salon'+(conf.length>1?'s':'')+')','%']];
-  $('kpis').innerHTML=K.map(function(k){if(k[2]==='inj'||k[2]==='auto')return '<div class="kpi"><div class="v" id="kpi_'+k[2]+'">…</div><div class="l">'+k[1]+'</div></div>';return '<div class="kpi"><div class="v">'+(k[2]==='%'?(isNum(k[0])?Math.round(k[0]*100)+' %':'—'):fmt(k[0],k[2]==null?1:k[2]))+'</div><div class="l">'+k[1]+'</div></div>'}).join('');
+  TABLEAU.tuiles({n:ss.length,cvcGaz:cvcGaz,enedis:enedis,gaz:gaz,coutE:cout(enedis,B.params.prixElec),coutG:cout(gaz,B.params.prixGaz),co2:co2,ratio:den?egPond*1000/den:'',conf:confMoy,nConf:conf.length});
   // alertes
   var al=[], now=today();
   ss.forEach(function(s){
@@ -719,48 +718,8 @@ function showTip(ev,html){var t=$('tip');t.innerHTML=html;t.style.display='block
 function hideTip(){$('tip').style.display='none'}
 function renderCharts(){
   if(!B||!$('v-dash').classList.contains('on'))return;
-  // ---- barres horizontales : élec CVC + gaz par salon, prévision en barre fine
-  var box=$('chSalons'), W=box.clientWidth||600, ss=B.salons.filter(function(s){return s.ind.cvcGaz>0});
-  if(!ss.length){box.innerHTML='<div class="empty">Pas encore de consommation.</div>'}else{
-  // échelle « adaptée » (racine carrée, par défaut) : les gros salons n'écrasent plus les petits ; valeur écrite au bout de chaque barre
-  var ech='adaptee';try{if(localStorage.getItem('conso_ech_salons')==='lineaire')ech='lineaire'}catch(e){}
-  var chips=$('chSalonsEch');if(chips){[].forEach.call(chips.querySelectorAll('.chip'),function(c){c.classList.toggle('on',c.getAttribute('data-ech')===ech)});
-    chips.onclick=function(e){var c=e.target.closest&&e.target.closest('.chip');if(!c)return;try{localStorage.setItem('conso_ech_salons',c.getAttribute('data-ech'))}catch(x){}renderCharts()}}
-  var lab=Math.min(150,Math.max(90,W*0.28)), rowH=24, top=6, H=top+ss.length*rowH+22, pw=W-lab-12-46;
-  var vmax=Math.max.apply(null,ss.map(function(s){return Math.max(s.ind.cvcGaz,isNum(s.ind.prevision)?s.ind.prevision:0)})), mx, tk, X, g='';
-  if(ech==='lineaire'){mx=niceMax(vmax); tk=ticks(0,mx,4); mx=tk[tk.length-1]; X=function(v){return lab+Math.max(0,v)/mx*pw}}
-  else{mx=vmax; X=function(v){return lab+Math.sqrt(Math.max(0,v)/mx)*pw};
-    tk=[0];var dern=lab;
-    for(var e10=-1;e10<7;e10++){[1,2.5,5].forEach(function(m){var t=Math.round(m*Math.pow(10,e10)*1e6)/1e6;if(t<=mx&&X(t)-dern>=38){tk.push(t);dern=X(t)}})}}
-  tk.forEach(function(t){g+='<line class="grid" x1="'+X(t)+'" x2="'+X(t)+'" y1="'+top+'" y2="'+(H-20)+'"/><text x="'+X(t)+'" y="'+(H-6)+'" text-anchor="middle">'+t.toLocaleString('fr-FR')+'</text>'});
-  ss.forEach(function(s,i){var y=top+i*rowH, w=X(s.ind.cvcGaz)-lab, p=isNum(s.ind.prevision)?X(s.ind.prevision)-lab:0;
-    var mc=Math.floor((lab-10)/6.3);g+='<text x="'+(lab-8)+'" y="'+(y+rowH/2+4)+'" text-anchor="end">'+esc(s.salon.length>mc?s.salon.slice(0,mc-1)+'…':s.salon)+'</text>'+
-      '<path d="'+barPath(lab,y+4,w,11)+'" fill="'+cssv('--s1')+'"/>'+(p>0?'<path d="'+barPath(lab,y+16,p,4)+'" fill="'+cssv('--line-2')+'"/>':'')+
-      '<text x="'+(lab+Math.max(w,p,0)+5)+'" y="'+(y+rowH/2+4)+'" style="font-size:11px">'+fmt(s.ind.cvcGaz,s.ind.cvcGaz>=100?0:1)+'</text>'+
-      '<rect x="0" y="'+y+'" width="'+W+'" height="'+rowH+'" fill="transparent" data-i="'+i+'"/>'});
-  box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">'+g+'</svg>';
-  box.onmousemove=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r==null){hideTip();return}var s=ss[+r];
-    showTip(e,'<b>'+esc(s.salon)+'</b><i style="background:var(--s1)"></i>Élec CVC + gaz : '+fmt(s.ind.cvcGaz)+' MWh<br><i style="background:var(--line-2)"></i>Prévision : '+(isNum(s.ind.prevision)?fmt(s.ind.prevision)+' MWh':'n.s.')+'<br><span class="muted">'+(isNum(s.ind.ecart)?pct(s.ind.ecart)+' vs prévision':'')+'</span>')};
-  box.onmouseleave=hideTip; box.onclick=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r!=null)openSalon(ss[+r].id)};
-  }
-  // ---- barres horizontales : élec parc (Enedis) + gaz par salon
-  (function(){
-  var box=$('chSalonsEG'), W=box.clientWidth||600, ss=B.salons.filter(function(s){return s.ind.parcGaz>0});
-  if(!ss.length){box.innerHTML='<div class="empty">Pas encore de consommation.</div>'}else{
-  var lab=Math.min(150,Math.max(90,W*0.28)), rowH=24, top=6, H=top+ss.length*rowH+22, pw=W-lab-12;
-  var mx=niceMax(Math.max.apply(null,ss.map(function(s){return s.ind.parcGaz}))), tk=ticks(0,mx,4); mx=tk[tk.length-1];
-  var X=function(v){return lab+Math.max(0,v)/mx*pw}, g='';
-  tk.forEach(function(t){g+='<line class="grid" x1="'+X(t)+'" x2="'+X(t)+'" y1="'+top+'" y2="'+(H-20)+'"/><text x="'+X(t)+'" y="'+(H-6)+'" text-anchor="middle">'+t.toLocaleString('fr-FR')+'</text>'});
-  ss.forEach(function(s,i){var y=top+i*rowH, w=X(s.ind.parcGaz)-lab, p=0;
-    var mc=Math.floor((lab-10)/6.3);g+='<text x="'+(lab-8)+'" y="'+(y+rowH/2+4)+'" text-anchor="end">'+esc(s.salon.length>mc?s.salon.slice(0,mc-1)+'…':s.salon)+'</text>'+
-      '<path d="'+barPath(lab,y+4,w,11)+'" fill="'+cssv('--s1')+'"/>'+(p>0?'<path d="'+barPath(lab,y+16,p,4)+'" fill="'+cssv('--line-2')+'"/>':'')+
-      '<rect x="0" y="'+y+'" width="'+W+'" height="'+rowH+'" fill="transparent" data-i="'+i+'"/>'});
-  box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">'+g+'</svg>';
-  box.onmousemove=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r==null){hideTip();return}var s=ss[+r];
-    showTip(e,'<b>'+esc(s.salon)+'</b><i style="background:var(--s1)"></i>Élec parc + gaz : '+fmt(s.ind.parcGaz)+' MWh<br><span class="muted">Élec parc '+fmt(s.elecParc)+' · gaz '+fmt(s.gazSite!==undefined?s.gazSite:s.gaz)+' MWh</span>')};
-  box.onmouseleave=hideTip; box.onclick=function(e){var r=e.target.getAttribute&&e.target.getAttribute('data-i');if(r!=null)openSalon(ss[+r].id)};
-  }
-  })();
+  // ---- élec CVC + gaz par salon (tableau.js) ; élec parc / gaz : drawEG plus bas
+  TABLEAU.salons();
   // ---- DJU / DJF mensuels : année de suivi en avant, années précédentes en fourchette (min-max) + moyenne ; DJU en haut, DJF en miroir
   var DM=djMois(), cur=B.params.annee, mois=['J','F','M','A','M','J','J','A','S','O','N','D'], moisL=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
   var ref=DM.ys.filter(function(y){return y<cur}).slice(-3), C=DM.a[cur]||[];
@@ -873,7 +832,7 @@ function renderElecPV(){
   ((EPV.an===an&&EPV.data)||[]).forEach(function(a){var m=M[+String(a.mois).slice(5,7)-1];if(!m)return;m.park=(a.park||0)/1000;m.h43=(a.h43||0)/1000});
   // tuiles du tableau : totaux PV de l'année (onglet PV), injection et autoconsommation parking + hall 4.3
   if(EPV.an===an&&!EPV.enc){var ti=0,ta=0,ni=0,na=0;(EPV.data||[]).forEach(function(a){if(isNum(a.inj)){ti+=a.inj;ni++}if(isNum(a.park)||isNum(a.h43)){ta+=(a.park||0)+(a.h43||0);na++}});
-    if($('kpi_inj'))$('kpi_inj').textContent=ni?fmt(ti/1000,1):'—'; if($('kpi_auto'))$('kpi_auto').textContent=na?fmt(ta/1000,1):'—'}
+    if($('kpi_inj'))$('kpi_inj').textContent=ni?fmt(ti/1000,0):'—'; if($('kpi_auto'))$('kpi_auto').textContent=na?fmt(ta/1000,0):'—';TABLEAU.solaire(EPV.data)}
   var tot=M.map(function(m){return m.e+m.park+m.h43}), vmax=Math.max.apply(null,tot);
   if(!(vmax>0)){bx.innerHTML='<div class="empty">Pas encore de données.</div>';$('epvTot').textContent='';return}
   var te=0,tp=0;M.forEach(function(m){te+=m.e;tp+=m.park+m.h43});
@@ -2322,33 +2281,16 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     var box = document.getElementById('chSalonsEG'); if (!box || !B) return;
     var ss = B.salons.filter(function (s) { return (isNum(s.elecParc) && s.elecParc > 0) || (isNum(s.gaz) && s.gaz > 0); });
     if (!ss.length) { box.innerHTML = '<div class="empty">Pas encore de consommation.</div>'; return; }
-    var W = box.clientWidth || 600, lab = Math.min(150, Math.max(90, W * 0.28)), rowH = 30, top = 6,
-        H = top + ss.length * rowH + 22, pw = W - lab - 12;
     var eu = uniteEG() === 'eur', Pp = B.params || {};
     var v = function (x) { return isNum(x) ? x : 0; };
     var gS0 = function (s) { return s.gazSite !== undefined ? s.gazSite : s.gaz; };   // compteur du site (gaz non réparti)
     var eP = function (s) { return eu ? v(s.elecParc) * 1000 * v(Pp.prixElec) : s.elecParc; };
     var gS = function (s) { return eu ? v(gS0(s)) * 1000 * v(Pp.prixGaz) : gS0(s); };
     var uT = eu ? ' € HT' : ' MWh', fT = function (x) { return eu ? fmt(x, 0) : fmt(x); };
-    var mx = niceMax(Math.max.apply(null, ss.map(function (s) { return Math.max(v(eP(s)), v(gS(s))); }))), tk = ticks(0, mx, 4); mx = tk[tk.length - 1];
-    var X = function (x) { return lab + Math.max(0, x) / mx * pw; }, g = '';
-    tk.forEach(function (t) { g += '<line class="grid" x1="' + X(t) + '" x2="' + X(t) + '" y1="' + top + '" y2="' + (H - 20) + '"/><text x="' + X(t) + '" y="' + (H - 6) + '" text-anchor="middle">' + (eu ? (t >= 1000 ? (t / 1000).toLocaleString('fr-FR') + ' k€' : t.toLocaleString('fr-FR') + ' €') : t.toLocaleString('fr-FR')) + '</text>'; });
-    var c1 = cssv('--s1'), c2 = cssv('--s3'), mc = Math.floor((lab - 10) / 6.3);
-    ss.forEach(function (s, i) {
-      var y = top + i * rowH, we = X(v(eP(s))) - lab, wg = X(v(gS(s))) - lab;
-      g += '<text x="' + (lab - 8) + '" y="' + (y + rowH / 2 + 4) + '" text-anchor="end">' + esc(s.salon.length > mc ? s.salon.slice(0, mc - 1) + '…' : s.salon) + '</text>';
-      if (we > 0) g += '<path d="' + barPath(lab, y + 4, we, 10) + '" fill="' + c1 + '"/>';
-      if (wg > 0) g += '<path d="' + barPath(lab, y + 16, wg, 10) + '" fill="' + c2 + '"/>';
-      g += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="transparent" data-i="' + i + '"/>';
-    });
-    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '">' + g + '</svg>';
-    box.onmousemove = function (e) {
-      var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r == null) { hideTip(); return; } var s = ss[+r];
+    TABLEAU.parc(box, ss, eP, gS, eu, function (s) {
       var gP = eu ? v(s.gaz) * 1000 * v(Pp.prixGaz) : v(s.gaz);
-      showTip(e, '<b>' + esc(s.salon) + '</b><i style="background:var(--s1)"></i>Élec parc (Enedis) : ' + fT(v(eP(s))) + uT + '<br><i style="background:var(--s3)"></i>Gaz : ' + fT(v(gS(s))) + uT + '<br><span class="muted">Total ' + fT(v(eP(s)) + v(gS(s))) + uT + (s.gazPart !== '' && s.gazPart !== undefined ? ' · compteurs du site, part gaz de l\'évènement ' + fT(gP) + uT : '') + (eu ? '<br>Élec ' + fmt(v(s.elecParc)) + ' MWh × ' + fmt(Pp.prixElec, 3) + ' € · gaz ' + fmt(v(gS0(s))) + ' MWh × ' + fmt(Pp.prixGaz, 3) + ' € HT/kWh' : '') + '</span>');
-    };
-    box.onmouseleave = hideTip;
-    box.onclick = function (e) { var r = e.target.getAttribute && e.target.getAttribute('data-i'); if (r != null) openSalon(ss[+r].id); };
+      return ('<b>' + esc(s.salon) + '</b><i style="background:var(--s1)"></i>Élec parc (Enedis) : ' + fT(v(eP(s))) + uT + '<br><i style="background:var(--s3)"></i>Gaz : ' + fT(v(gS(s))) + uT + '<br><span class="muted">Total ' + fT(v(eP(s)) + v(gS(s))) + uT + (s.gazPart !== '' && s.gazPart !== undefined ? ' · compteurs du site, part gaz de l\'évènement ' + fT(gP) + uT : '') + (eu ? '<br>Élec ' + fmt(v(s.elecParc)) + ' MWh × ' + fmt(Pp.prixElec, 3) + ' € · gaz ' + fmt(v(gS0(s))) + ' MWh × ' + fmt(Pp.prixGaz, 3) + ' € HT/kWh' : '') + '</span>');
+    });
   }
 
   /* 2. Indicateur de performance par catégorie (hiver / été / mi-saison : freecooling ou sans prestation), trié croissant */

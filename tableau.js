@@ -1,0 +1,170 @@
+/* ============ Tableau de bord : tuiles visuelles et graphiques « par salon » en pleine largeur ============
+   Les calculs restent dans index.html / metier.js : ici, uniquement l'affichage. */
+(function () {
+  var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  var IC = {
+    elec: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    gaz: '<path d="M12 3c.5 3.5 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.3 1.5 1 2 1.5 2C10.5 9 10 6 12 3z"/>',
+    pv: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    co2: '<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/>',
+    salon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+    cvc: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/>',
+    m2: '<path d="M4 9V4h5M20 15v5h-5M4 4l16 16"/>',
+    temp: '<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>'
+  };
+  var st = document.createElement('style');
+  st.textContent =
+    '.kh{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}' +
+    '.ks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}' +
+    '@media(max-width:940px){.kh,.ks{grid-template-columns:repeat(2,1fr)}}@media(max-width:480px){.kh{grid-template-columns:1fr}.ks .t .v{white-space:normal}}' +
+    '.kh .t{background:var(--surface-2);border:1px solid var(--line);border-top:3px solid var(--c);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;min-width:0}' +
+    '.kic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:color-mix(in srgb,var(--c) 14%,transparent)}' +
+    '.kic svg{width:18px;height:18px;stroke:var(--c);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}' +
+    '.kh .h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-2)}' +
+    '.kh .v{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-top:8px;white-space:nowrap}' +
+    '.kh .v small,.ks .v small{font-size:13px;font-weight:500;color:var(--text-2);letter-spacing:0}' +
+    '.kh .s{font-size:13px;color:var(--text-2);margin-top:2px}.kh .s b{color:var(--text)}' +
+    '.kh .m{margin-top:auto;padding-top:10px}.kh .m svg{display:block;width:100%;height:46px}.kh .m text{font-size:9px;fill:var(--muted)}' +
+    '.kbar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden}.kbar i{display:block;min-width:2px}' +
+    '.kleg{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--text-2);margin-top:7px}.kleg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}' +
+    '.ks .t{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;gap:10px;align-items:center;min-width:0}' +
+    '.ks .x{min-width:0;flex:1}.ks .v{font-size:19px;font-weight:650;line-height:1.2;white-space:nowrap}.ks .l{font-size:12px;color:var(--text-2);line-height:1.3}' +
+    '.kjauge{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}.kjauge i{display:block;height:100%;border-radius:3px;background:var(--c)}' +
+    '.chartbox.large{height:auto;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}' +
+    '.chartbox.large svg{width:auto;max-width:none}.chartbox .sh{fill:transparent;cursor:pointer}.chartbox .sh:hover{fill:var(--accent);fill-opacity:.08}' +
+    '.chartbox text.mo{font-weight:600;fill:var(--muted)}.chartbox text.val{font-size:10.5px;font-weight:600;fill:var(--text)}';
+  document.head.appendChild(st);
+
+  function ic(k) { return '<span class="kic"><svg viewBox="0 0 24 24">' + IC[k] + '</svg></span>'; }
+  function mini(vals, coul, u) { // 12 petites barres, janvier → décembre
+    var mx = Math.max.apply(null, vals.map(function (v) { return v || 0; })), g = '';
+    if (!(mx > 0)) return '';
+    vals.forEach(function (v, i) {
+      var h = v > 0 ? Math.max(1.5, v / mx * 34) : 0, x = i * 20 + 3;
+      g +=
+        (h ? '<rect x="' + x + '" y="' + (36 - h) + '" width="14" height="' + h + '" rx="2" fill="' + coul + '"/>' : '<rect x="' + x + '" y="35" width="14" height="1" fill="var(--line-2)"/>') +
+        '<text x="' + (x + 7) + '" y="46" text-anchor="middle">' + MC[i].charAt(0).toUpperCase() + '</text>';
+      g += '<rect x="' + (i * 20) + '" y="0" width="20" height="47" fill="transparent"><title>' + MC[i] + ' : ' + (v > 0 ? fmt(v, 0) + ' ' + u : '—') + '</title></rect>';
+    });
+    return '<svg viewBox="0 0 240 48" role="img" aria-label="Évolution mensuelle">' + g + '</svg>';
+  }
+  function parMois(cle) {
+    var an = String(B.params.annee), t = []; for (var i = 0; i < 12; i++) t.push(0);
+    (B.site || []).forEach(function (r) { if (r && r.d && r.d.slice(0, 4) === an && isNum(r[cle])) t[+r.d.slice(5, 7) - 1] += r[cle]; });
+    return t;
+  }
+  function hero(k, c, titre, v, u, sous, viz) {
+    return '<div class="t" style="--c:' + c + '"><div class="h">' + ic(k) + titre + '</div><div class="v">' + v + ' <small>' + u + '</small></div><div class="s">' + sous + '</div><div class="m">' + viz + '</div></div>';
+  }
+  function petit(k, c, v, l, jauge) {
+    return '<div class="t" style="--c:' + c + '">' + ic(k) + '<div class="x"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (isNum(jauge) ? '<div class="kjauge"><i style="width:' + Math.round(jauge * 100) + '%"></i></div>' : '') + '</div></div>';
+  }
+
+  /** d : totaux calculés par renderDash */
+  function tuiles(d) {
+    var an = B.params.annee, C = { e: 0, g: 0, d: 0 };
+    B.salons.forEach(function (s) {
+      try { var b = M.bilanCarbone(s, B.params); if (!b || !b.ok) return; b.postes.forEach(function (p) { C[p.k === 'gaz' ? 'g' : 'e'] += p.t || 0; }); C.d += b.totalDechets || 0; } catch (e) {}
+    });
+    var co = [['Élec', C.e, 'var(--s1)'], ['Gaz', C.g, 'var(--s3)'], ['Déchets', C.d, 'var(--muted)']].filter(function (x) { return x[1] > 0; });
+    var vizC = '<div class="kbar">' + co.map(function (x) { return '<i style="flex:' + x[1] + ' 0 0;background:' + x[2] + '" title="' + x[0] + ' : ' + fmt(x[1], 0) + ' t CO₂e"></i>'; }).join('') + '</div><div class="kleg">' +
+      co.map(function (x) { return '<span><i style="background:' + x[2] + '"></i>' + x[0] + ' ' + fmt(x[1], 0) + '</span>'; }).join('') + '</div>';
+    var box = $('kpis'); box.className = '';
+    box.innerHTML = '<div class="kh">' +
+      hero('elec', 'var(--s1)', 'Élec Enedis ' + an, fmt(d.enedis, 0), 'MWh', '<b>' + fmt(d.coutE, 0) + '</b> € HT', mini(parMois('e'), 'var(--s1)', 'MWh')) +
+      hero('gaz', 'var(--s3)', 'Gaz ' + an, fmt(d.gaz, 0), 'MWh', '<b>' + fmt(d.coutG, 0) + '</b> € HT', mini(parMois('g'), 'var(--s3)', 'MWh')) +
+      hero('pv', 'var(--s4)', '<span title="Autoconsommation : PV parking + hall 4.3">Solaire ' + an + '</span>', '<span id="kpi_inj">…</span>', 'MWh injectés', '<b id="kpi_auto">…</b> MWh autoconsommés', '<div id="kpi_pvm"></div>') +
+      hero('co2', 'var(--text-2)', 'Bilan carbone des salons', fmt(d.co2, 0), 't CO₂e', 'énergie et déchets', vizC) +
+      '</div><div class="ks">' +
+      petit('salon', 'var(--accent)', d.n, 'Salons suivis') +
+      petit('cvc', 'var(--accent)', fmt(d.cvcGaz, 0) + ' <small>MWh</small>', 'Élec CVC + gaz des salons') +
+      petit('m2', 'var(--accent)', fmt(d.ratio, 2) + ' <small>kWh/m²/jour</small>', 'Ratio global (pondéré)') +
+      petit('temp', 'var(--good)', isNum(d.conf) ? Math.round(d.conf * 100) + ' %' : '—', 'Relevés T° dans la plage de confort (' + d.nConf + ' salon' + (d.nConf > 1 ? 's' : '') + ')', d.conf) +
+      '</div>';
+  }
+  /** Mini-barres de l'injection PV, une fois les données de l'onglet PV arrivées (kWh → MWh) */
+  function solaire(data) {
+    var el = $('kpi_pvm'); if (!el) return; var t = []; for (var i = 0; i < 12; i++) t.push(0);
+    (data || []).forEach(function (a) { if (isNum(a.inj)) t[+String(a.mois).slice(5, 7) - 1] = a.inj / 1000; });
+    el.innerHTML = mini(t, 'var(--s4)', 'MWh injectés');
+  }
+
+  function col(x, y0, w, h) { // colonne à sommet arrondi, posée sur la ligne de base
+    if (!(h > 0)) return ''; var r = Math.min(4, w / 2, h), y = y0 - h;
+    return 'M' + x + ' ' + y0 + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + (y + r) + 'V' + y0 + 'Z';
+  }
+  /** Cadre commun : salons de gauche à droite, bandes par mois, noms inclinés. o = {min, tk, Y(v, haut), txt, bar, tip} */
+  function dessine(box, ss, o) {
+    box.className = 'chartbox large';
+    var L = 48, R = 12, T = 34, ph = 230, Bm = 92, n = ss.length, dispo = box.clientWidth || 600;
+    var pas = Math.max(o.min, (dispo - L - R) / n), W = Math.floor(L + R + n * pas), y0 = T + ph, H = y0 + Bm, g = '';
+    var Y = function (v) { return y0 - o.part(Math.max(0, v)) * ph; };
+    // bandes par mois (mois d'ouverture)
+    for (var i = 0, k = 0; i < n; k++) {
+      var m = String(ss[i].debut || '').slice(0, 7), j = i; while (j < n && String(ss[j].debut || '').slice(0, 7) === m) j++;
+      var x = L + i * pas, w = (j - i) * pas;
+      if (k % 2 === 0) g += '<rect x="' + x + '" y="0" width="' + w + '" height="' + y0 + '" style="fill:var(--bg)"/>';
+      if (m) g += '<text class="mo" x="' + (x + w / 2) + '" y="13" text-anchor="middle">' + MC[+m.slice(5, 7) - 1] + '</text>';
+      i = j;
+    }
+    o.graduations(ph).forEach(function (t) { g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + o.txt(t) + '</text>'; });
+    ss.forEach(function (s, i) {
+      var c = L + (i + 0.5) * pas, nom = s.salon.length > 18 ? s.salon.slice(0, 17) + '…' : s.salon;
+      g += o.bar(s, c, pas, Y, y0) + '<text transform="translate(' + (c + 4) + ',' + (y0 + 13) + ') rotate(-45)" text-anchor="end">' + esc(nom) + '</text>' +
+        '<rect class="sh" x="' + (L + i * pas) + '" y="0" width="' + pas + '" height="' + H + '" data-i="' + i + '"/>';
+    });
+    var sc = box.scrollLeft;
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">' + g + '</svg>'; box.scrollLeft = sc;
+    var qui = function (e) { var r = e.target.getAttribute && e.target.getAttribute('data-i'); return r == null ? null : ss[+r]; };
+    box.onmousemove = function (e) { var s = qui(e); if (s) showTip(e, o.tip(s)); else hideTip(); };
+    box.onmouseleave = hideTip; box.onclick = function (e) { var s = qui(e); if (s) { hideTip(); openSalon(s.id); } };
+  }
+
+  /* 1. Élec CVC + gaz : colonne pleine = réel, colonne claire derrière = prévision ; orange au-delà de +20 % */
+  function salons() {
+    var box = $('chSalons'), ss = B.salons.filter(function (s) { return s.ind.cvcGaz > 0; }), res = $('chSalonsRes');
+    if (!ss.length) { box.innerHTML = '<div class="empty">Pas encore de consommation.</div>'; if (res) res.textContent = ''; return; }
+    var ech = 'adaptee'; try { if (localStorage.getItem('conso_ech_salons') === 'lineaire') ech = 'lineaire'; } catch (e) {}
+    var chips = $('chSalonsEch');
+    if (chips) {
+      [].forEach.call(chips.querySelectorAll('.chip'), function (c) { c.classList.toggle('on', c.getAttribute('data-ech') === ech); });
+      chips.onclick = function (e) { var c = e.target.closest && e.target.closest('.chip'); if (!c) return; try { localStorage.setItem('conso_ech_salons', c.getAttribute('data-ech')); } catch (x) {} salons(); };
+    }
+    var av = ss.filter(function (s) { return isNum(s.ind.ecart); });
+    if (res) res.innerHTML = av.length ? '<b>' + av.filter(function (s) { return s.ind.ecart <= 0; }).length + '</b> salons sur ' + av.length + ' sous la prévision' : '';
+    var vm = Math.max.apply(null, ss.map(function (s) { return Math.max(s.ind.cvcGaz, isNum(s.ind.prevision) ? s.ind.prevision : 0); })), lin = ech === 'lineaire', tl = ticks(0, niceMax(vm), 5), mx = lin ? tl[tl.length - 1] : vm;
+    var part = function (v) { return lin ? v / mx : Math.sqrt(v / mx); };
+    dessine(box, ss, {
+      min: 26, part: part, txt: function (t) { return t.toLocaleString('fr-FR'); },
+      graduations: function (ph) {
+        if (lin) return tl; var o = [0], der = 0;
+        for (var e = -1; e < 7; e++) [1, 2.5, 5].forEach(function (m) { var t = Math.round(m * Math.pow(10, e) * 1e6) / 1e6; if (t <= mx && (part(t) - part(der)) * ph >= 28) { o.push(t); der = t; } });
+        return o;
+      },
+      bar: function (s, c, pas, Y, y0) {
+        var v = s.ind.cvcGaz, p = isNum(s.ind.prevision) ? Math.max(0, s.ind.prevision) : 0, wp = Math.min(34, pas * 0.78), wr = Math.min(20, pas * 0.46);
+        return (p > 0 ? '<path d="' + col(c - wp / 2, y0, wp, y0 - Y(p)) + '" style="fill:var(--line-2);fill-opacity:.75"/>' : '') +
+          '<path d="' + col(c - wr / 2, y0, wr, y0 - Y(v)) + '" style="fill:var(' + (s.ind.ecart > 0.2 ? '--s2' : '--s1') + ')"/>' +
+          '<text class="val" x="' + c + '" y="' + (Y(Math.max(v, p)) - 5) + '" text-anchor="middle">' + fmt(v, v >= 100 ? 0 : 1) + '</text>';
+      },
+      tip: function (s) {
+        return '<b>' + esc(s.salon) + '</b><span class="muted">' + dfr(s.debut) + ' → ' + dfr(s.fin) + '</span><br><i style="background:var(' + (s.ind.ecart > 0.2 ? '--s2' : '--s1') + ')"></i>Élec CVC + gaz : ' + fmt(s.ind.cvcGaz) + ' MWh<br><i style="background:var(--line-2)"></i>Prévision : ' + (isNum(s.ind.prevision) ? fmt(s.ind.prevision) + ' MWh' : 'n.s.') + (isNum(s.ind.ecart) ? '<br><span class="muted">' + pct(s.ind.ecart) + ' vs prévision</span>' : '');
+      }
+    });
+  }
+
+  /* 2. Élec parc (Enedis) et gaz, côte à côte. eP / gS : valeurs dans l'unité choisie ; tip : infobulle (index.html) */
+  function parc(box, ss, eP, gS, eu, tip) {
+    var v = function (x) { return isNum(x) ? x : 0; };
+    var tk = ticks(0, niceMax(Math.max.apply(null, ss.map(function (s) { return Math.max(v(eP(s)), v(gS(s))); }))), 5), mx = tk[tk.length - 1];
+    dessine(box, ss, {
+      min: 24, part: function (x) { return x / mx; }, graduations: function () { return tk; },
+      txt: function (t) { return eu ? (t >= 1000 ? (t / 1000).toLocaleString('fr-FR') + ' k€' : t.toLocaleString('fr-FR') + ' €') : t.toLocaleString('fr-FR'); },
+      bar: function (s, c, pas, Y, y0) {
+        var w = Math.min(16, pas * 0.36);
+        return '<path d="' + col(c - w - 1, y0, w, y0 - Y(v(eP(s)))) + '" style="fill:var(--s1)"/><path d="' + col(c + 1, y0, w, y0 - Y(v(gS(s)))) + '" style="fill:var(--s3)"/>';
+      }, tip: tip
+    });
+  }
+  window.TABLEAU = { tuiles: tuiles, solaire: solaire, salons: salons, parc: parc };
+})();
