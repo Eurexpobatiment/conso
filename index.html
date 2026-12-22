@@ -254,10 +254,14 @@ body.ro #pSalon .form .cap{display:none}
         <div class="wide"><label class="f">Salon</label><select id="sSalon"></select></div>
         <div><label class="f">Relevé</label><div class="seg" id="sPhase"><button data-p="av" class="on">Avant</button><button data-p="ap">Après</button></div></div>
         <div><label class="f">Date du relevé</label><input type="date" id="sDate"></div>
-        <div><label class="f">Affichage</label><select id="sFilter"><option value="">Toutes les lignes</option><option value="todo">À saisir</option><option value="filled">Déjà saisies</option></select></div>
+        <div><label class="f">Affichage</label><select id="sFilter"><option value="salon">Halls utilisés</option><option value="">Tous les TGBT</option></select></div>
         <div><label class="f">Correction</label><button class="btn sm" id="sUndo" type="button" disabled title="Annule la dernière valeur enregistrée (Ctrl+Z hors d’un champ)">↶ Annuler la dernière saisie</button></div>
       </div>
     </div>
+    <details class="tg" id="sPlanBox" open><summary><span class="chev">›</span><span style="flex:1">Plan · halls utilisés</span><span class="small muted" id="sPlanNb"></span></summary>
+      <div style="padding:0 12px 12px"><div class="plan" style="max-width:640px;margin:0 auto"><div id="sPlan"></div></div>
+      <div class="row small muted" style="margin-top:6px"><span id="sPlanTxt" style="flex:1"></span><button class="btn sm" type="button" id="sPlanRaz" style="display:none">Revenir aux halls du salon</button></div></div>
+    </details>
     <div class="sticky-sum"><div class="sumrow" id="sSum"></div></div>
     <div id="sBody"></div>
   </section>
@@ -1295,7 +1299,48 @@ function addDays(iso,n){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n)
 $('sSalon').onchange=function(){S.salonId=this.value;S.data=null;loadSaisie()};
 $('sPhase').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;S.phase=b.dataset.p;
   [].forEach.call(this.children,function(x){x.classList.toggle('on',x===b)});renderSaisie()});
-$('sFilter').onchange=function(){renderSaisie()};
+try{if(localStorage.getItem('conso_saisie_tgbt')==='tous')$('sFilter').value=''}catch(e){}
+$('sFilter').onchange=function(){try{localStorage.setItem('conso_saisie_tgbt',this.value?'salon':'tous')}catch(e){}renderSaisie()};
+/* ---- Filtre des TGBT d'après le plan des halls ---- */
+/* TGBT (d'après le début de leur nom) qui alimentent chaque hall ; s'y ajoute le TGBT choisi dans Réglages › Halls */
+var HALL_TGBT=[[/^(Acceuil|Accueil|PDL)/i,[/^accueil/i]],[/^Hall 1$/i,[/^TGBT 1\b/i]],
+  [/^Hall 2\.1 ?A/i,[/^TGBT 213\b/i]],[/^Hall 2\.1 ?[BC]/i,[/^TGBT 2\.1\b/i]],[/^Hall 2\.[23]/i,[/^TGBT 2\.3\b/i]],
+  [/^Hall 3\.1/i,[/^TGBT 213\b/i]],[/^Hall 3\.2/i,[/^TGBT 3\.2\b/i]],[/^Hall 4\.1/i,[/^TGBT 4\.1\b/i]],
+  [/^Hall 4\.2 ?A/i,[/^TGBT 4\.2.*NORD/i]],[/^Hall 4\.2 ?[BC]/i,[/^TGBT 4\.2.*SUD/i]],[/^Hall 4\.3/i,[/^TGBT 4\.3\b/i]],
+  [/^Hall (5\.1|6\.2)/i,[/^TGBT 516\b/i]],[/^Hall 5\.2/i,[/^TGBT 5\.2\b/i]],[/^Hall 6\.1/i,[/^TGBT 6\.1\b/i]],
+  [/^Hall 6\.3/i,[/^TGBT 6\.3\b/i]],[/^(Hall|Galerie) 7/i,[/^TGBT 7\b/i,/^Gaz hall 7/i]]];
+function tgbtDuHall(h,noms){
+  var re=[],reg=(B.halls.filter(function(x){return x.hall===h})[0]||{}).tgbt;
+  HALL_TGBT.forEach(function(m){if(m[0].test(h))re=re.concat(m[1])});
+  return noms.filter(function(n){return n===reg||re.some(function(x){return x.test(n)})});
+}
+function hallsDe(s){return String(s.halls||'').split(',').map(function(x){return x.trim()}).filter(Boolean)}
+/* TGBT à afficher : ceux des halls choisis sur le plan, ceux du froid fourni au salon, et les compteurs communs (reliés à aucun hall) */
+function filtreHalls(s,noms){
+  var cle=s.id+'|'+(s.halls||'');
+  if(S.planCle!==cle){S.planCle=cle;S.planSel={};hallsDe(s).forEach(function(h){S.planSel[h]=1})}
+  var v={},relies={},sans=[],n=0;
+  B.halls.forEach(function(h){var l=tgbtDuHall(h.hall,noms);l.forEach(function(x){relies[x]=1;if(S.planSel[h.hall])v[x]=1});
+    if(S.planSel[h.hall]){n++;if(!l.length)sans.push(h.hall)}});
+  if(!Object.keys(v).length)return {voir:null,n:n,sans:sans};
+  var fr=(B.params.froidSalons||{})[s.id]||[];
+  lignesSaisie().forEach(function(L){if(fr.indexOf(L.id)>=0)v[L.tgbt]=1});
+  noms.forEach(function(x){if(!relies[x])v[x]=1});
+  return {voir:v,n:n,sans:sans};
+}
+function renderPlanSaisie(s,noms){
+  var on=$('sFilter').value==='salon';$('sPlanBox').style.display=on?'':'none';
+  if(!on)return null;
+  var F=filtreHalls(s,noms), init=hallsDe(s).sort().join(), cur=Object.keys(S.planSel).sort().join();
+  $('sPlan').innerHTML=planSvg(S.planSel);
+  $('sPlanNb').textContent=F.voir?Object.keys(F.voir).length+' TGBT / compteurs sur '+noms.length:'tous les TGBT';
+  $('sPlanTxt').textContent=(!F.n?'Aucun hall choisi : tous les TGBT sont affichés. ':!F.voir?'Aucun TGBT relié à ces espaces : tous les TGBT sont affichés. ':F.sans.length?'Sans TGBT attitré : '+F.sans.join(', ')+'. ':'')+
+    'Toucher un hall pour afficher ou masquer ses TGBT (la fiche du salon ne change pas).';
+  $('sPlanRaz').style.display=init===cur?'none':'';
+  return F.voir;
+}
+$('sPlan').addEventListener('click',function(e){var p=e.target.closest('[data-h]');if(!p||!S.planSel)return;var h=p.getAttribute('data-h');if(S.planSel[h])delete S.planSel[h];else S.planSel[h]=1;renderSaisie()});
+$('sPlanRaz').onclick=function(){S.planCle=null;renderSaisie()};
 $('sDate').onchange=function(){
   var s=salonById(S.salonId);if(!s)return;
   var da=S.phase==='av'?this.value:s.dateAvant, dp=S.phase==='ap'?this.value:s.dateApres;
@@ -1329,18 +1374,17 @@ function renderSaisie(){
   renderSum(s);
   var fini=salonFini(s);
   if(S.phase==='av'&&fini)$('sSum').insertAdjacentHTML('beforeend','<div style="grid-column:1/-1;background:var(--warn-soft);color:var(--warn)" class="small">⚠️ Salon terminé ('+fini+') : les index <b>avant</b> ne devraient plus être modifiés.</div>');
-  var flt=$('sFilter').value, groups=[], idx={};
+  var groups=[], idx={};
   lignesSaisie().forEach(function(L){if(!(L.tgbt in idx)){idx[L.tgbt]=groups.length;groups.push({tgbt:L.tgbt,lines:[]})}groups[idx[L.tgbt]].lines.push(L)});
-  var open=S.open||{};
+  var open=S.open||{}, voir=renderPlanSaisie(s,groups.map(function(g){return g.tgbt}));
   var html=groups.map(function(g){
-    var done=0, shown=[];
-    g.lines.forEach(function(L){var st=lineState(L);var full=(S.phase==='av'?st.av:st.ap)>0;if(full)done++;
-      if(flt==='todo'&&full)return; if(flt==='filled'&&!full)return; shown.push(L)});
-    if(!shown.length)return '';
-    return '<details class="tg" data-tg="'+esc(g.tgbt)+'"'+(open[g.tgbt]||flt?' open':'')+'><summary><span class="chev">›</span><span style="flex:1">'+esc(g.tgbt)+'</span><span class="small muted">'+done+'/'+g.lines.length+'</span><span class="prog"><i style="width:'+Math.round(done/g.lines.length*100)+'%"></i></span></summary>'+
-      shown.map(lineHtml).join('')+'</details>';
+    if(voir&&!voir[g.tgbt])return '';
+    var done=0;
+    g.lines.forEach(function(L){var st=lineState(L);var full=(S.phase==='av'?st.av:st.ap)>0;if(full)done++});
+    return '<details class="tg" data-tg="'+esc(g.tgbt)+'"'+(open[g.tgbt]?' open':'')+'><summary><span class="chev">›</span><span style="flex:1">'+esc(g.tgbt)+'</span><span class="small muted">'+done+'/'+g.lines.length+'</span><span class="prog"><i style="width:'+Math.round(done/g.lines.length*100)+'%"></i></span></summary>'+
+      g.lines.map(lineHtml).join('')+'</details>';
   }).join('');
-  $('sBody').innerHTML=html||'<div class="empty">Rien à afficher avec ce filtre.</div>';
+  $('sBody').innerHTML=html||'<div class="empty">Aucune ligne de comptage.</div>';
 }
 function lineHtml(L){
   var st=lineState(L), r=st.r, ph=S.phase, prev=S.data.precedents[L.id]||[], prop=(S.data.proposes&&S.data.proposes[L.id])||[];
