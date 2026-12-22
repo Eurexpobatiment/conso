@@ -1745,11 +1745,11 @@ function vsaAnalyser(){
     });
     VSAP=J;
     var n=lignes.length,rest=(gDates.length?'Gaz du fichier ignoré (import GRDF).':'')+(rejets.length?' '+rejets.length+' jour(s) laissé(s) tel(s) quel(s), car l\'export ne correspond pas au total de l\'appli : '+rejets.slice(0,6).map(function(d){return d.split('-').reverse().join('/')}).join(', ')+(rejets.length>6?'…':'')+'.':'');
-    var u='Unités lues : '+Object.keys(L.u).map(function(k){return {e1:'Enedis 1712',e2:'Enedis 9098',gb:'GI068691',gs:'GI068690'}[k]+' '+L.u[k]}).join(', ')+'.';
+    var u='Unités lues : '+Object.keys(L.u).map(function(k){return {e1:'Enedis 1712',e2:'Enedis 9098',es:'site (Enedis 9098)',gb:'GI068691',gs:'GI068690'}[k]+' '+L.u[k]}).join(', ')+'.';
     if(!n){$('vsaRes').innerHTML='<div class="banner info">Rien à changer : l\'appli a déjà ces valeurs. '+esc(rest)+'</div>';return}
     var td=function(a,b,ch){return '<td class="num">'+(ch?'<span class="muted">'+fmt(a,2)+'</span> → <b>'+(b==null?'en attente':fmt(b,2))+'</b>':fmt(b,2))+'</td>'};
-    $('vsaRes').innerHTML='<div class="small muted">'+esc(u)+' '+esc(rest)+'</div><div class="tablewrap" style="max-height:340px;margin-top:6px"><table><thead><tr><th>Jour</th><th class="num">Élec site (MWh)</th><th class="num">Gaz site (MWh)</th></tr></thead><tbody>'+
-      lignes.map(function(l){return '<tr><td>'+dfr(l.d)+'</td>'+td(l.avE,l.apE,l.chE)+td(l.avG,l.apG,l.chG||l.att)+'</tr>'}).join('')+
+    $('vsaRes').innerHTML='<div class="small muted">'+esc(u)+' '+esc(rest)+'</div><div class="tablewrap" style="max-height:340px;margin-top:6px"><table><thead><tr><th>Jour</th><th class="num">Enedis …851712</th><th class="num">Enedis …149098</th><th class="num">Élec site (MWh)</th></tr></thead><tbody>'+
+      lignes.map(function(l){return '<tr><td>'+dfr(l.d)+'</td>'+td(0,(J[l.d].e||[])[0])+td(0,(J[l.d].e||[])[1])+td(l.avE,l.apE,l.chE)+'</tr>'}).join('')+
       '</tbody></table></div><div class="row" style="margin-top:8px"><span class="small muted">'+n+' jour(s) à enregistrer'+(function(){var k=lignes.filter(function(l){return !l.chE&&!l.chG&&!l.att}).length;return k?', dont '+k+' où seul le détail par compteur change':''})()+'.</span><span class="spacer"></span><button class="btn primary" id="vsaOk">Enregistrer</button></div>';
     $('vsaOk').onclick=vsaEnregistrer;
   }).catch(function(e){$('vsaRes').innerHTML='<div class="banner warn">'+esc(errMsg(e))+'</div>'}).then(function(){$('vsaBtn').disabled=false});
@@ -1757,7 +1757,7 @@ function vsaAnalyser(){
 function vsaEnregistrer(){
   if(!VSAP)return;$('vsaOk').disabled=true;
   run('saveSiteVSA',VSAP).then(function(r){return run('getBootstrap').then(function(b){B=b;renderAll();
-    $('vsaRes').innerHTML='<div class="banner info">Enregistré : '+r.elec+' jour(s) d\'électricité, '+r.gaz+' jour(s) de gaz. Les salons sont recalculés.</div>';VSAP=null;$('vsaFile').value='';toast('Import EDF enregistré')})})
+    $('vsaRes').innerHTML='<div class="banner info">Enregistré : '+r.elec+' jour(s) d\'électricité. Les salons sont recalculés.</div>';VSAP=null;$('vsaFile').value='';toast('Import EDF enregistré')})})
   .catch(function(e){toast(errMsg(e),1);if($('vsaOk'))$('vsaOk').disabled=false});
 }
 $('vsaBtn').onclick=vsaAnalyser;
