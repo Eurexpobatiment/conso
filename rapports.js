@@ -140,6 +140,10 @@
     pv: ['<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', '#E09400'],
     co2: ['<path d="M20 4C10 4 5 9 5 15c0 3 2 5 5 5 6 0 10-6 10-16zM4 21c2-5 5-8 10-11"/>', '#4D7C0F'],
     dechets: ['<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', '#64748B'],
+    inj: ['<path d="M12 20V6M6 12l6-6 6 6M4 3h16"/>', '#004C46'],
+    park: ['<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7.5h3a2.8 2.8 0 0 1 0 5.6h-3"/>', '#00AB89'],
+    hall: ['<path d="M3 21V9l9-5 9 5v12M3 21h18M9 21v-7h6v7"/>', '#3DB8A0'],
+    horloge: ['<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', '#64748B'],
     m2: ['<path d="M4 9V4h5M20 15v5h-5M4 4l16 16"/>', '#64748B'],
     jour: ['<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>', '#64748B'],
     euro: ['<path d="M18 6a7 7 0 1 0 0 12M4 10h9M4 14h9"/>', '#004C46']
@@ -150,6 +154,7 @@
   }
   /** Valeur d'une tuile : le nombre en grand, l'unité en petit */
   function kv_(v) {
+    if (/^\d+ h \d/.test(v)) return v; // durée « 1 h 45 »
     var m = String(v).match(/^([+\-−]?[\d][\d ,]*?)\s*([^\d, ].*)$/);
     return m ? m[1].trim() + ' <span style="font-size:9pt;color:' + CH.gris + '">' + m[2] + '</span>' : v;
   }
@@ -264,6 +269,11 @@
       if (i % pasLab === 0) s += '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="' + (n > 20 ? 10 : 11) + '" fill="#334155">' + e_(o.labels[i]) + '</text>';
     }
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#94A3B8"/>';
+    if (o.moyenne && !o.stacked) { // moyenne des jours relevés, en pointillés
+      var mm = o.moyV;
+      if (mm) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(mm).toFixed(1) + '" y2="' + Y(mm).toFixed(1) + '" stroke="#334155" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="6 4"/>' +
+        '<text x="' + (W - R) + '" y="20" text-anchor="end" font-size="12" fill="#64748B">- - moyenne ' + nb(mm) + ' ' + o.moyenne + ' / jour</text>';
+    }
     if (o.legend) s += legende(o.series, L, H - 14 - lgPlus, W);
     return s + '</svg>';
   }
@@ -961,14 +971,14 @@
     if (!S) h += '<p class="muted">Pas de relevé de consommation du site (onglet Conso_Site) pour ' + (R.d0 ? 'cette période' : 'ce mois') + '.</p>';
     else {
       h += chTuiles_([
-        [pvFr_(S.jE ? S.elec : null, 1) + ' MWh', 'Élec soutirée au réseau (Enedis)'],
-        [pvFr_(S.auto, 1) + ' MWh', 'PV autoconsommé (parkings + hall 4.3)'],
-        [pvFr_(S.total, 1) + ' MWh', 'Consommation élec du site'],
-        [pvFr_(S.couverture === null ? null : S.couverture * 100, 1) + ' %', 'Part couverte par le PV'],
-        [pvFr_(S.jG ? S.gaz : null, 1) + ' MWh', 'Gaz (GRDF)'],
-        [pvFr_(S.jE ? S.elec / S.jE : null, 2) + ' MWh', 'Élec réseau moyenne par jour'],
-        [pvFr_(R.jInj ? R.inj / 1000 : null, 1) + ' MWh', 'PV injecté sur le réseau'],
-        [(S.jE < R.nbJ ? S.jE + ' / ' + R.nbJ : R.nbJ) + ' j', 'Jours avec relevé de consommation']
+        [pvFr_(S.jE ? S.elec : null, 1) + ' MWh', 'Élec soutirée au réseau (Enedis)', 'elec'],
+        [pvFr_(S.auto, 1) + ' MWh', 'PV autoconsommé (parkings + hall 4.3)', 'pv'],
+        [pvFr_(S.total, 1) + ' MWh', 'Consommation élec du site', 'elec'],
+        [pvFr_(S.couverture === null ? null : S.couverture * 100, 1) + ' %', 'Part couverte par le PV', 'ok'],
+        [pvFr_(S.jG ? S.gaz : null, 1) + ' MWh', 'Gaz (GRDF)', 'gaz'],
+        [pvFr_(S.jE ? S.elec / S.jE : null, 2) + ' MWh', 'Élec réseau moyenne par jour', 'jour'],
+        [pvFr_(R.jInj ? R.inj / 1000 : null, 1) + ' MWh', 'PV injecté sur le réseau', 'inj'],
+        [(S.jE < R.nbJ ? S.jE + ' / ' + R.nbJ : R.nbJ) + ' j', 'Jours avec relevé de consommation', 'jour']
       ], 4);
       if (E && S.jE) {
         var a = { e: 0, n: 0 }, b = { e: 0, n: 0 };
@@ -976,10 +986,10 @@
         if (a.n && b.n) h += '<div class="syn"><p>Élec soutirée en moyenne <b>' + pvFr_(a.e / a.n, 2) + ' MWh/jour</b> les jours d\'évènement (' + a.n + ' j) contre <b>' +
           pvFr_(b.e / b.n, 2) + ' MWh/jour</b> les autres jours (' + b.n + ' j).</p></div>';
       }
-      if (S.jE) h += img_(colonnes({ labels: S.jours.map(function (j, i) { return pvJl_(R, j, i) + (E && E.jours[j.d] ? '•' : ''); }), stacked: true, legend: true,
+      if (S.jE) h += img_(colonnes({ labels: S.jours.map(function (j, i) { return pvJl_(R, j, i); }), bandes: E ? S.jours.map(function (j) { return !!E.jours[j.d]; }) : null, stacked: true, legend: true,
         series: [{ name: 'Élec soutirée réseau', color: CH.ardoise, values: S.jours.map(function (j) { return j.e || 0; }) },
           { name: 'PV autoconsommé', color: CH.vert, values: S.jours.map(function (j) { return j.pv || 0; }) }],
-        title: 'Consommation élec du site par jour (MWh) — • jour d\'évènement', ytitle: 'MWh / jour', w: 1000, h: 320 }), 680);
+        title: 'Consommation élec du site par jour (MWh)' + (E ? ' — fond vert : jours d\'évènement' : ''), ytitle: 'MWh / jour', w: 1000, h: 320 }), 680);
       if (S.jE < R.nbJ) h += '<div class="note">Consommation du site : ' + (R.nbJ - S.jE) + ' jour(s) sans relevé dans Conso_Site.</div>';
       if (S.jG) {
         if (E) {
@@ -988,9 +998,9 @@
           if (ga.n && gb.n) h += '<div class="syn"><p>Gaz consommé en moyenne <b>' + pvFr_(ga.g / ga.n, 2) + ' MWh/jour</b> les jours d\'évènement (' + ga.n + ' j) contre <b>' +
             pvFr_(gb.g / gb.n, 2) + ' MWh/jour</b> les autres jours (' + gb.n + ' j).</p></div>';
         }
-        h += img_(colonnes({ labels: S.jours.map(function (j, i) { return pvJl_(R, j, i) + (E && E.jours[j.d] ? '•' : ''); }),
+        h += img_(colonnes({ labels: S.jours.map(function (j, i) { return pvJl_(R, j, i); }), bandes: E ? S.jours.map(function (j) { return !!E.jours[j.d]; }) : null,
           series: [{ name: 'Gaz (GRDF)', color: CH.orange, values: S.jours.map(function (j) { return j.g || 0; }) }],
-          title: 'Consommation de gaz du site par jour (MWh) — • jour d\'évènement', ytitle: 'MWh / jour', w: 1000, h: 300 }), 680);
+          title: 'Consommation de gaz du site par jour (MWh)' + (E ? ' — fond vert : jours d\'évènement' : ''), ytitle: 'MWh / jour', w: 1000, h: 300 }), 680);
         if (S.jG < R.nbJ) h += '<div class="note">Gaz du site : ' + (R.nbJ - S.jG) + ' jour(s) sans relevé dans Conso_Site.</div>';
       }
     }
@@ -1010,8 +1020,8 @@
     return h;
   }
   /* ---- graphiques PV communs au rapport PDF et à l'onglet PV ---- */
-  var PV_TH_PDF = { bg: '#fff', txt: '#334155', muted: '#64748B', line: '#E2E8F0', axe: '#94A3B8', titre: '#004C46' };
-  var PV_TH_APP = { bg: null, txt: 'var(--text)', muted: 'var(--muted)', line: 'var(--line)', axe: 'var(--line-2)', titre: 'var(--text)' };
+  var PV_TH_PDF = { bg: '#fff', txt: '#334155', muted: '#64748B', bande: '#F4F4F2', line: '#E2E8F0', axe: '#94A3B8', titre: '#004C46' };
+  var PV_TH_APP = { bg: null, txt: 'var(--text)', muted: 'var(--muted)', bande: 'var(--bg)', line: 'var(--line)', axe: 'var(--line-2)', titre: 'var(--text)' };
   var PV_ABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   function pvMoisPrec_(m) { return (+m.slice(0, 4) - 1) + m.slice(4); }
   function pvA_(a) { return (a || []).some(function (x) { return (x.inj || 0) > 0 || (x.auto || 0) > 0; }); }
@@ -1032,17 +1042,20 @@
       var Y = function (v) { return T + ph - v / top * ph; };
       s += '<text x="' + L + '" y="' + (y0 + 16) + '" font-size="13" font-weight="bold" fill="' + th.titre + '">' + e_(p.t) + ' (MWh)</text>';
       s += '<text x="' + (W - Rm) + '" y="' + (y0 + 16) + '" text-anchor="end" font-size="12" fill="' + th.muted + '">' + e_('total ' + y + ' : ' + pvFr_(tot, 0) + ' MWh' + (avecP ? ' · ' + (y - 1) + ' : ' + pvFr_(totP, 0) + ' MWh' : '')) + '</text>';
+      for (var b2 = 0; b2 < n; b2 += 2) s += '<rect x="' + (L + b2 * bw).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + ph + '" fill="' + th.bande + '"/>';
       for (var v = 0; v <= top + 1e-9; v += st) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + th.line + '"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="' + th.muted + '">' + nb(v) + '</text>';
       var cw = avecP ? bw * 0.36 : bw * 0.58;
       cur.forEach(function (c, i) {
         var xc = L + i * bw + bw / 2, x = avecP ? xc + 1 : xc - cw / 2, acc = 0;
         if (avecP && pre[i] > 0) {
-          s += '<rect x="' + (xc - cw - 1).toFixed(1) + '" y="' + Y(pre[i]).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + (Y(0) - Y(pre[i])).toFixed(1) + '" fill="' + CH.ardoise + '"/>';
+          s += '<path d="' + colArr_(xc - cw - 1, Y(pre[i]), cw, Y(0) - Y(pre[i])) + '" fill="' + CH.ardoise + '"/>';
           s += '<text x="' + (xc - cw / 2 - 1).toFixed(1) + '" y="' + (Y(pre[i]) - 4).toFixed(1) + '" text-anchor="middle" font-size="9.5" fill="' + th.muted + '">' + nb(pre[i]) + '</text>';
         }
         c.v.forEach(function (val, j) {
           if (!(val > 0)) return;
-          s += '<rect x="' + x.toFixed(1) + '" y="' + Y(acc + val).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + (Y(acc) - Y(acc + val)).toFixed(1) + '" fill="' + p.cs[j] + '"/>';
+          var dernier = c.v.slice(j + 1).every(function (z) { return !(z > 0); }), hv = Y(acc) - Y(acc + val);
+          s += dernier ? '<path d="' + colArr_(x, Y(acc + val), cw, hv) + '" fill="' + p.cs[j] + '"/>'
+            : '<rect x="' + x.toFixed(1) + '" y="' + Y(acc + val).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + hv.toFixed(1) + '" fill="' + p.cs[j] + '"/>';
           acc += val;
         });
         if (c.t > 0) s += '<text x="' + (x + cw / 2).toFixed(1) + '" y="' + (Y(c.t) - 4).toFixed(1) + '" text-anchor="middle" font-size="' + (avecP ? 9.5 : 11) + '" font-weight="bold" fill="' + th.txt + '">' + nb(c.t) + '</text>';
@@ -1095,7 +1108,7 @@
       [[it.prev, CH.ardoise, C.an - 1, xc - gap / 2 - bwd], [it.cur, it.c, C.an, xc + gap / 2]].forEach(function (b) {
         var v = b[0], hh = v > 0 ? Math.max(2, v / max * hmax) : 0, bx = b[3];
         if (v === null) s += '<rect x="' + bx + '" y="' + (base - 24) + '" width="' + bwd + '" height="24" fill="none" stroke="' + th.axe + '" stroke-dasharray="4 3"/>';
-        else if (hh) s += '<rect x="' + bx + '" y="' + (base - hh).toFixed(1) + '" width="' + bwd + '" height="' + hh.toFixed(1) + '" fill="' + b[1] + '"/>';
+        else if (hh) s += '<path d="' + colArr_(bx, base - hh, bwd, hh) + '" fill="' + b[1] + '"/>';
         s += '<text x="' + (bx + bwd / 2) + '" y="' + (base - (v === null ? 24 : hh) - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="' + th.txt + '">' + (v === null ? '—' : pvFr_(v / 1000, 1)) + '</text>';
         s += '<text x="' + (bx + bwd / 2) + '" y="' + (base + 16) + '" text-anchor="middle" font-size="11" fill="' + th.txt + '">' + e_(ab + ' ' + b[2]) + '</text>';
       });
@@ -1124,23 +1137,23 @@
     else if (R.jH43 && R.jH43 < R.nbJ) manq.push('PV hall 4.3 : ' + (R.nbJ - R.jH43) + ' jour(s) sans relevé');
     if (manq.length) h += '<div class="note">Données incomplètes — ' + pvEsc_(manq.join(' ; ')) + '.</div>';
     h += '<h2>Chiffres clés</h2>' + chTuiles_([
-      [pvMWh_(R.jInj ? R.inj : null) + ' MWh', 'Injection réseau (postes PTR1 à PTR4)'],
-      [pvMWh_(R.jPark ? R.park : null) + ' MWh', 'PV parkings, autoconsommé (Enspire)'],
-      [pvMWh_(R.h43) + ' MWh', 'PV hall 4.3, autoconsommé (' + (R.jH43 ? 'FusionSolar' : 'index TGBT') + ')'],
-      [pvMWh_(R.auto) + ' MWh', 'Autoconsommation site'],
-      [pvMWh_(R.prod) + ' MWh', 'Production PV totale'],
-      [pvFr_(part, 0) + ' %', 'Part autoconsommée'],
-      [pvHM_(R.hInd), 'Indisponibilités · ' + R.nInd + ' évènement' + (R.nInd > 1 ? 's' : '')],
-      [R.jInd + ' j', 'Jours concernés par une indisponibilité']
+      [pvMWh_(R.jInj ? R.inj : null) + ' MWh', 'Injection réseau (postes PTR1 à PTR4)', 'inj'],
+      [pvMWh_(R.jPark ? R.park : null) + ' MWh', 'PV parkings, autoconsommé (Enspire)', 'park'],
+      [pvMWh_(R.h43) + ' MWh', 'PV hall 4.3, autoconsommé (' + (R.jH43 ? 'FusionSolar' : 'index TGBT') + ')', 'hall'],
+      [pvMWh_(R.auto) + ' MWh', 'Autoconsommation site', 'elec'],
+      [pvMWh_(R.prod) + ' MWh', 'Production PV totale', 'pv'],
+      [pvFr_(part, 0) + ' %', 'Part autoconsommée', 'ok'],
+      [pvHM_(R.hInd), 'Indisponibilités · ' + R.nInd + ' évènement' + (R.nInd > 1 ? 's' : ''), 'horloge'],
+      [R.jInd + ' j', 'Jours concernés par une indisponibilité', 'jour']
     ], 4);
     var jl = R.jours.map(function (j, i) { return pvJl_(R, j, i); });
     h += '<h2>Production journalière</h2>';
     if (R.jInj) h += img_(colonnes({ labels: jl, series: [{ name: 'Injection réseau (MWh)', color: CH.fonce, values: R.jours.map(function (j) { return Math.round(j.inj || 0) / 1000; }) }],
-      title: 'Injection réseau — postes PTR1 à PTR4 (MWh / jour)', ytitle: 'MWh / jour', w: 1000, h: 300 }), 680);
+      moyenne: 'MWh', moyV: R.inj / 1000 / R.jInj, title: 'Injection réseau — postes PTR1 à PTR4 (MWh / jour)', ytitle: 'MWh / jour', w: 1000, h: 300 }), 680);
     if (R.jPark) h += img_(colonnes({ labels: jl, series: [{ name: 'PV parkings (kWh)', color: CH.vert, values: R.jours.map(function (j) { return Math.round(j.park || 0); }) }],
-      title: 'PV parkings autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
+      moyenne: 'kWh', moyV: R.park / R.jPark, title: 'PV parkings autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
     if (R.jH43) h += img_(colonnes({ labels: jl, series: [{ name: 'PV hall 4.3 (kWh)', color: CH.vertClair, values: R.jours.map(function (j) { return Math.round(j.h43 || 0); }) }],
-      title: 'PV hall 4.3 autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
+      moyenne: 'kWh', moyV: R.h43 / R.jH43, title: 'PV hall 4.3 autoconsommé (kWh / jour)', ytitle: 'kWh / jour', w: 1000, h: 260 }), 680);
     var C = pvComparer_(R, R.prec);
     if (C) {
       h += '<h2>Comparaison avec ' + C.mois + ' ' + (C.an - 1) + '</h2>';

@@ -2004,7 +2004,6 @@ function pvN(s){if(s===null||s===undefined)return null;s=String(s).replace(/[\s�
 function pvF(v,d){return isNum(v)?fmt(v,d):'—'}
 function pvMW(k,d){return isNum(k)?fmt(k/1000,d==null?1:d):'—'}
 function pvHM(h){if(!isNum(h)||h<=0)return '—';var m=Math.round(h*60);return Math.floor(m/60)+' h '+('0'+m%60).slice(-2)}
-function pvNice(m){var p=Math.pow(10,Math.floor(Math.log(m)/Math.LN10)),f=m/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
 function loadPV(m){
   if(PV.periode&&!m)return loadPVPer();
   if(m)pvSetMode(false);
@@ -2095,16 +2094,9 @@ function loadPVPer(){
 }
 function renderPV(){
   var D=PV.data;
-  var part=(D.prod>0&&D.auto!=null)?D.auto/D.prod*100:null;
-  var K=[[pvMW(D.jInj?D.inj:null),'Injection réseau (MWh)',D.jInj+'/'+D.nbJ+' j relevés'],
-    [pvMW(D.jPark?D.park:null),'PV parking (MWh)',D.jPark+'/'+D.nbJ+' j relevés'],
-    [pvMW(D.h43),'PV hall 4.3 (MWh)',D.h43==null?(PV.periode?'non relevé':'à saisir'):(PV.periode?D.jH43+'/'+D.nbJ+' j relevés':'FusionSolar')],
-    [pvMW(D.auto),'Autoconsommation site (MWh)','parking + hall 4.3'],
-    [pvMW(D.prod),'Production PV totale (MWh)','injection + autoconso'],
-    [pvF(part,0),'Part autoconsommée (%)',''],
-    [pvHM(D.hInd),'Indisponibilités',D.nInd+' évènement(s) · '+D.jInd+' j']];
-  $('pvKpis').innerHTML=K.map(function(k){return '<div class="kpi"><div class="v">'+k[0]+'</div><div class="l">'+k[1]+'</div>'+(k[2]?'<div class="l muted">'+esc(k[2])+'</div>':'')+'</div>'}).join('');
-  $('pvChart').innerHTML=pvChart(D);
+  var per=PV.periode?{du:PV.du,au:PV.au}:null;
+  TABLEAU.tuilesPV(D,per);
+  $('pvChart').innerHTML=pvChart(D);TABLEAU.survolPV($('pvChart'));
   $('pvIndispo').innerHTML=pvIndispoHtml(D);
   $('pvIdx0').value=D.idxDeb==null?'':D.idxDeb;$('pvIdx1').value=D.idxFin==null?'':D.idxFin;
   $('pvH43').value=D.h43==null?'':D.h43;$('pvComm').value=D.comm||'';
@@ -2132,28 +2124,6 @@ function renderPV(){
   $('pvAnnee').innerHTML=h;
   renderPVComp();
 }
-function pvBars(D,key,col,div,unit,titre,indispo){
-  var n=D.jours.length,max=0,tot=0,nb=0;
-  D.jours.forEach(function(j){var v=j[key];if(v!=null){nb++;tot+=v;max=Math.max(max,v/div)}});
-  var head='<div class="row" style="margin:6px 0 2px"><b style="color:'+col+'">'+titre+'</b><span class="spacer"></span><span class="small muted">total '+(nb?fmt(tot/1000,1)+' MWh':'—')+'</span></div>';
-  if(!max)return head+'<div class="muted small" style="margin-bottom:10px">Aucune valeur relevée pour '+(PV.periode?'cette période':'ce mois')+'.</div>';
-  var step=pvNice(max/4),top0=Math.ceil(max/step)*step,dec=step<1?(step<0.1?2:1):0;
-  var lg=n>62,W=Math.max(340,n*(lg?7:22)+48),H=indispo?196:180,top=8,bot=indispo?32:22,left=44,ch=H-top-bot,bw=(W-left-6)/n;
-  var Y=function(v){return top+ch-v/top0*ch},s='';
-  for(var v=0;v<=top0+1e-9;v+=step){s+='<line x1="'+left+'" x2="'+(W-4)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="'+(left-5)+'" y="'+(Y(v)+3)+'" text-anchor="end" font-size="9" fill="var(--muted)">'+fmt(v,dec)+'</text>'}
-  s+='<text x="4" y="'+(top+4)+'" font-size="9" fill="var(--muted)">'+unit+'</text>';
-  D.jours.forEach(function(j,i){
-    var x=left+i*bw+bw*.15,w=bw*.7,raw=j[key],a=(raw||0)/div;
-    var tt=j.d.slice(8,10)+'/'+j.d.slice(5,7)+' · '+(raw==null?'non relevé':fmt(a,dec===0?1:dec+1)+' '+unit)+(indispo&&j.h>0?' · indisponibilité '+pvHM(j.h):'');
-    s+='<g><title>'+esc(tt)+'</title><rect x="'+x+'" y="'+top+'" width="'+w+'" height="'+ch+'" fill="transparent"/>';
-    if(a>0)s+='<rect x="'+x+'" y="'+Y(a)+'" width="'+w+'" height="'+(a/top0*ch)+'" fill="'+col+'" rx="1"/>';
-    if(indispo&&j.h>0)s+='<rect x="'+x+'" y="'+(top+ch+3)+'" width="'+w+'" height="5" fill="var(--bad)" opacity="'+Math.min(1,.35+j.h/12)+'"/>';
-    s+='</g>';
-    var jr=+j.d.slice(8),et=lg?(jr===1||i===0?jr+'/'+j.d.slice(5,7):''):((n<=16||i%2===0)?(PV.periode&&(jr===1||i===0)?jr+'/'+j.d.slice(5,7):String(jr)):'');
-    if(et)s+='<text x="'+(x+w/2)+'" y="'+(H-3)+'" text-anchor="'+(lg?'start':'middle')+'" font-size="9" fill="var(--muted)">'+et+'</text>';
-  });
-  return head+'<div style="overflow-x:auto;margin-bottom:8px"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:'+Math.min(W,560)+'px;display:block">'+s+'</svg></div>';
-}
 /* ---- Même mois de l'année précédente (comparaison) et graphique du cumul : dessinés par rapports.js, comme dans le PDF ---- */
 function pvPrecM(m){return (+m.slice(0,4)-1)+m.slice(4)}
 function pvLoadPrec(m){
@@ -2173,10 +2143,10 @@ function renderPVComp(){
   }catch(e){console.warn(e)}
 }
 function pvChart(D){
-  return pvBars(D,'inj','#004C46',1000,'MWh','Injection réseau — postes PTR1 à PTR4 (MWh / jour)',true)+
-    (D.ind.length?'<div class="small muted" style="margin:-4px 0 10px"><span style="display:inline-block;width:10px;height:4px;background:var(--bad);vertical-align:middle"></span> jour avec indisponibilité Agregio</div>':'')+
-    pvBars(D,'park','#00AB89',1,'kWh','PV parkings autoconsommé (kWh / jour)',false)+
-    pvBars(D,'h43','#7FD5C4',1,'kWh','PV hall 4.3 autoconsommé (kWh / jour) – FusionSolar',false);
+  return TABLEAU.joursPV(D,'inj','#004C46',1000,'MWh','Injection réseau — postes PTR1 à PTR4 (MWh / jour)',true,PV.periode)+
+    (D.ind.length?'<div class="small muted" style="margin:-4px 0 10px"><span style="display:inline-block;width:10px;height:4px;background:var(--bad);vertical-align:middle"></span> jour avec indisponibilité Agregio · fond gris : week-end · pointillés : moyenne</div>':'')+
+    TABLEAU.joursPV(D,'park','#00AB89',1,'kWh','PV parkings autoconsommé (kWh / jour)',false,PV.periode)+
+    TABLEAU.joursPV(D,'h43','#7FD5C4',1,'kWh','PV hall 4.3 autoconsommé (kWh / jour) – FusionSolar',false,PV.periode);
 }
 function pvIndispoHtml(D){
   if(!D.ind.length)return '<div class="muted small">Aucune indisponibilité relevée sur '+(PV.periode?'la période':'le mois')+'.</div>';
