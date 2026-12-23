@@ -48,3 +48,12 @@ Changer la clé Météo-France plus tard :
 ```
 read -s -p 'Clé Météo-France : ' K && echo && printf '%s' "$K" | gcloud secrets versions add meteo-cle --data-file=- ; unset K; for f in conso-api conso-quotidien; do gcloud run services update $f --region=europe-west9 --update-labels=maj=$(date +%s) --quiet; done
 ```
+
+## Prévisions, vigilance et alertes vent / neige (onglet Météo)
+
+`previsions.js`, lancé par `conso-quotidien` avec le message `previsions` (toutes les heures). La clé Météo-France doit être
+abonnée à Bulletin Vigilance, Données d'observation v1, AROME et ARPEGE. Redéployer la fonction, puis créer la tâche (une fois) :
+```
+rm -rf ~/conso && git clone -q --depth 1 https://github.com/Eurexpobatiment/conso ~/conso && cd ~/conso/functions/conso-api && gcloud functions deploy conso-quotidien --project=equipe-batiment --gen2 --region=europe-west9 --runtime=nodejs22 --source=. --entry-point=quotidien --trigger-topic=conso-quotidien --memory=256Mi --max-instances=1 --timeout=300s --set-secrets=METEO_CLE=meteo-cle:latest
+gcloud scheduler jobs create pubsub conso-previsions --project=equipe-batiment --location=europe-west1 --schedule='25 * * * *' --time-zone=Europe/Paris --topic=conso-quotidien --message-body=previsions
+```

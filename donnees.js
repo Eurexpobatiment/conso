@@ -119,7 +119,7 @@
     // Météo récupérée par la fonction Firebase (ou saisie dans l'appli) : complète / remplace celle du script
     onSnap(F.collection(db, 'ConsoMeteo'), function (s) {
       var j = {}, etat = {};
-      s.docs.forEach(function (d) { if (d.id === 'etat') etat = d.data(); else Object.assign(j, d.data().j || {}); });
+      s.docs.forEach(function (d) { if (d.id === 'etat') etat = d.data(); else if (d.id === 'previsions') { window.METEO_PREV = d.data(); if (window.MeteoPrev) window.MeteoPrev.render(); } else Object.assign(j, d.data().j || {}); });
       D.meteoFb = j; D.meteoEtat = etat;
     }, function (e) { console.warn('ConsoMeteo : ' + fbErr(e)); });
     onSnap(F.doc(db, 'ConsoServeur', 'logo'), function (s) { if (s.exists()) D.logo = s.data().data || ''; if (s.exists() || !s.metadata.fromCache) arrive('logo'); }, function () { arrive('logo'); });

@@ -19,6 +19,7 @@
 <script src="sauvegarde.js"></script>
 <script src="export-pptx.js"></script>
 <script src="tableau.js"></script>
+<script src="meteo-prev.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function(){});</script>
 <style>
 :root{
@@ -270,6 +271,7 @@ body.ro #pSalon .form .cap{display:none}
 
   <!-- ============ MÉTÉO ============ -->
   <section class="view" id="v-meteo">
+    <div id="mPrev"></div>
     <div class="card">
       <div class="row">
         <div><b>Météo-France</b> · station <span id="mStation"></span><div class="small muted" id="mInfo"></div></div>
@@ -1481,6 +1483,7 @@ function refreshFoot(L){var tmp=document.createElement('div');tmp.innerHTML=line
 
 /* ============ Météo ============ */
 function renderMeteo(){
+  if(window.MeteoPrev)MeteoPrev.render();
   var p=B.params, m=B.meteo;
   $('mStation').textContent=p.meteoStation+(p.meteoStation==='69029001'?' (Lyon-Bron)':p.meteoStation==='69299001'?' (Lyon-Saint-Exupéry)':'');
   $('mInfo').innerHTML='Dernier jour connu : <b>'+dfr(m.dernierJour)+'</b> · dernière mise à jour : '+esc(p.meteoMaj||'—')+(p.meteoCleOk?'':' · <span class="neg">clé API absente (Réglages)</span>');

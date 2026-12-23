@@ -6,11 +6,13 @@
  *    Accès : appareil qui a donné le code des réglages (jeton Firebase + ConsoSessions, comme les règles Firestore) ;
  *    jeton App Check vérifié s'il est présent (obligatoire quand REQUIRE_APP_CHECK=1).
  *  - conso-quotidien (Pub/Sub, lancé chaque matin par Cloud Scheduler) : mise à jour météo.
+ *    Même topic, message « previsions » (toutes les heures) : vigilance et prévisions (previsions.js → ConsoMeteo/previsions).
  * Météo écrite dans Firestore : ConsoMeteo/{année} (champ j : { 'aaaa-mm-jj': { tx, tn, src } }) et ConsoMeteo/etat.
  * Clés dans Secret Manager : meteo-cle, fusionsolar-user, fusionsolar-code (jamais dans le code ni dans Firebase).
  */
 const functions = require('@google-cloud/functions-framework');
 const admin = require('firebase-admin');
+const { majPrevisions } = require('./previsions');
 admin.initializeApp();
 const db = admin.firestore();
 
@@ -170,6 +172,14 @@ functions.http('api', async (req, res) => {
 });
 
 // Chaque matin (Cloud Scheduler → Pub/Sub conso-quotidien)
-functions.cloudEvent('quotidien', async () => {
+functions.cloudEvent('quotidien', async ev => {
+  const msg = Buffer.from((ev && ev.data && ev.data.message && ev.data.message.data) || '', 'base64').toString();
+  if (msg === 'previsions') { // toutes les heures : vigilance, mesure de Bron et prévisions
+    const cle = (process.env.METEO_CLE || '').trim(), doc = db.doc('ConsoMeteo/previsions');
+    if (!cle) { console.error('Clé API Météo-France absente (secret meteo-cle).'); return; }
+    const s = await doc.get();
+    await doc.set(await majPrevisions(cle, s.exists ? s.data() : null));
+    return;
+  }
   try { console.log((await majMeteo()).message); } catch (e) { console.error('Météo : ' + e.message); }
 });

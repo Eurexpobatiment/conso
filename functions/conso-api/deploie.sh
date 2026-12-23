@@ -17,7 +17,9 @@ gcloud functions deploy conso-api --gen2 --region=europe-west9 --runtime=nodejs2
 gcloud beta services identity create --service=pubsub.googleapis.com --project=equipe-batiment --quiet >/dev/null 2>&1 || true
 gcloud pubsub topics describe conso-quotidien >/dev/null 2>&1 || gcloud pubsub topics create conso-quotidien
 gcloud functions deploy conso-quotidien --gen2 --region=europe-west9 --runtime=nodejs22 --source=. --entry-point=quotidien --trigger-topic=conso-quotidien \
-  --memory=256Mi --max-instances=1 --timeout=120s --set-secrets=METEO_CLE=meteo-cle:latest
+  --memory=256Mi --max-instances=1 --timeout=300s --set-secrets=METEO_CLE=meteo-cle:latest
 gcloud scheduler jobs describe conso-meteo-quotidien --location=europe-west1 >/dev/null 2>&1 || \
   gcloud scheduler jobs create pubsub conso-meteo-quotidien --location=europe-west1 --schedule='17 8 * * *' --time-zone=Europe/Paris --topic=conso-quotidien --message-body=meteo
+gcloud scheduler jobs describe conso-previsions --location=europe-west1 >/dev/null 2>&1 || \
+  gcloud scheduler jobs create pubsub conso-previsions --location=europe-west1 --schedule='25 * * * *' --time-zone=Europe/Paris --topic=conso-quotidien --message-body=previsions
 echo OK-DEPLOIEMENT
