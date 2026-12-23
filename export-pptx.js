@@ -301,7 +301,7 @@
       var t = D.tot, tu = [
         D.site ? [nf(D.site.te), 'MWh d\'électricité depuis le 1er janvier', isN(D.P.prixElec) ? 'tout le parc, soit environ ' + nf(D.site.te * D.P.prixElec) + ' k€ HT' : 'tout le parc, avec ou sans salon', K.bleu, 'elec'] : ['—', 'MWh d\'électricité depuis le 1er janvier', 'relevés du site indisponibles', K.bleu, 'elec'],
         D.site ? [nf(D.site.tg), 'MWh de gaz depuis le 1er janvier', isN(D.P.prixGaz) ? 'tout le parc, soit environ ' + nf(D.site.tg * D.P.prixGaz) + ' k€ HT' : 'chaudières, rooftops et cuisines, avec ou sans salon', K.corail, 'gaz'] : ['—', 'MWh de gaz depuis le 1er janvier', 'relevés du site indisponibles', K.corail, 'gaz'],
-        [D.pv && isN(D.pv.inj) ? nf(D.pv.inj) : '—', 'MWh solaires injectés sur le réseau', 'production vendue en ' + an, K.orange, 'inj'],
+        [D.pv && isN(D.pv.inj) ? nf(D.pv.inj) : '—', 'MWh solaires injectés sur le réseau', D.pv && isN(D.pv.inj) && isN(D.P.prixInjection) ? 'vendus en ' + an + ', soit environ ' + nf(D.pv.inj * D.P.prixInjection / 1000) + ' k€' : 'production vendue en ' + an, K.orange, 'inj'],
         [D.pv && isN(D.pv.auto) ? nf(D.pv.auto) : '—', 'MWh solaires consommés sur place', 'parkings et hall 4.3', K.orange, 'pv'],
         [String(D.nbSalons), 'Salons suivis', F.length + ' terminés à ce jour', K.vert, 'salon'],
         [nf(t.cvcGaz), 'MWh pour chauffer et climatiser les halls', 'électricité de la climatisation et de la ventilation + gaz', K.vert, 'cvc'],
