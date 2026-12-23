@@ -126,14 +126,44 @@
       (texte || '') + '</td><td style="border:0;border-top:1px solid ' + CH.ligne + ';width:42mm;padding-top:2mm">' +
       (logo ? '<img src="' + logo + '" style="width:36mm">' : '') + '</td></tr></table>';
   }
+  /* Pictogrammes des tuiles : [tracé 24 × 24, couleur] */
+  var PICTO = {
+    ext: ['<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/>', '#0284C7'],
+    temp: ['<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>', '#D97706'],
+    ok: ['<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>', '#00AB89'],
+    dju: ['<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/>', '#0284C7'],
+    elec: ['<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', '#00AB89'],
+    gaz: ['<path d="M12 3c.5 3.5 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.3 1.5 1 2 1.5 2C10.5 9 10 6 12 3z"/>', '#F26B43'],
+    cvc: ['<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/>', '#004C46'],
+    perf: ['<path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/>', '#004C46'],
+    ecart: ['<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', '#004C46'],
+    pv: ['<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', '#E09400'],
+    co2: ['<path d="M20 4C10 4 5 9 5 15c0 3 2 5 5 5 6 0 10-6 10-16zM4 21c2-5 5-8 10-11"/>', '#4D7C0F'],
+    dechets: ['<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', '#64748B'],
+    m2: ['<path d="M4 9V4h5M20 15v5h-5M4 4l16 16"/>', '#64748B'],
+    jour: ['<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>', '#64748B'],
+    euro: ['<path d="M18 6a7 7 0 1 0 0 12M4 10h9M4 14h9"/>', '#004C46']
+  };
+  function picto_(k) {
+    var p = PICTO[k]; if (!p) return '';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="' + p[1] + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none">' + p[0] + '</svg>';
+  }
+  /** Valeur d'une tuile : le nombre en grand, l'unité en petit */
+  function kv_(v) {
+    var m = String(v).match(/^([+\-−]?[\d][\d ,]*?)\s*([^\d, ].*)$/);
+    return m ? m[1].trim() + ' <span style="font-size:9pt;color:' + CH.gris + '">' + m[2] + '</span>' : v;
+  }
+  /** Tuiles de chiffres clés : [valeur, libellé, pictogramme facultatif] */
   function chTuiles_(list, n) {
     n = n || 4;
     var h = '<table class="kt">';
     for (var i = 0; i < list.length; i += n) {
       h += '<tr>';
       for (var j = 0; j < n; j++) {
-        var p = list[i + j];
-        h += p ? '<td><div class="kv">' + p[0] + '</div><div class="kl">' + p[1] + '</div></td>' : '<td style="background:none;border-top:0"></td>';
+        var p = list[i + j], k = p && PICTO[p[2]];
+        h += !p ? '<td style="background:none;border-top:0"></td>'
+          : k ? '<td style="border-top-color:' + k[1] + '"><div style="display:flex;align-items:center">' + picto_(p[2]) + '<div class="kv" style="margin-left:2mm">' + kv_(p[0]) + '</div></div><div class="kl">' + p[1] + '</div></td>'
+          : '<td><div class="kv">' + p[0] + '</div><div class="kl">' + p[1] + '</div></td>';
       }
       h += '</tr>';
     }
@@ -193,7 +223,12 @@
     });
     return s;
   }
-  /** Colonnes (groupées ou empilées). o = { labels, series:[{name,color,values}], stacked, title, ytitle, w, h, legend } */
+  /** Colonne à sommet arrondi, posée en bas */
+  function colArr_(x, y, w, h) {
+    var r = Math.min(4, w / 3, h), f = function (v) { return v.toFixed(1); };
+    return 'M' + f(x) + ' ' + f(y + h) + 'V' + f(y + r) + 'Q' + f(x) + ' ' + f(y) + ' ' + f(x + r) + ' ' + f(y) + 'H' + f(x + w - r) + 'Q' + f(x + w) + ' ' + f(y) + ' ' + f(x + w) + ' ' + f(y + r) + 'V' + f(y + h) + 'Z';
+  }
+  /** Colonnes (groupées ou empilées). bandes : [bool] fond clair sous certaines colonnes. o = { labels, series:[{name,color,values}], stacked, title, ytitle, w, h, legend } */
   function colonnes(o) {
     var W = o.w || 760, H = o.h || 320, L = 58, R = 16, T = o.title ? 34 : 14, B = o.legend ? 58 : 36;
     var lgPlus = o.legend ? (legNb_(o.series, L, W) - 1) * 18 : 0; H += lgPlus;
@@ -208,16 +243,22 @@
     var Y = function (v) { return T + ph - v / top * ph; };
     var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '><rect width="' + W + '" height="' + H + '" fill="#fff"/>';
     if (o.title) s += '<text x="' + (W / 2) + '" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#004C46">' + e_(o.title) + '</text>';
+    (o.bandes || []).forEach(function (b, k) { if (b) s += '<rect x="' + (L + k * pw / n).toFixed(1) + '" y="' + T + '" width="' + (pw / n + 0.5).toFixed(1) + '" height="' + ph + '" fill="#E6F6F2"/>'; });
     for (var v = 0; v <= top + 1e-9; v += st) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#E2E8F0"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="#64748B">' + nb(v) + '</text>';
     if (o.ytitle) s += '<text transform="translate(14,' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="#64748B">' + e_(o.ytitle) + '</text>';
     var bw = pw / n, k = o.stacked ? 1 : o.series.length, gap = Math.min(bw * 0.25, 10), cw = (bw - gap) / k;
+    if (!o.stacked) cw = Math.min(cw, 46);
     var pasLab = Math.max(1, Math.ceil(n / Math.floor(pw / 30)));
     for (i = 0; i < n; i++) {
-      var x = L + i * bw + gap / 2, acc = 0;
+      var x = o.stacked ? L + i * bw + gap / 2 : L + i * bw + (bw - cw * k) / 2, acc = 0, der = -1;
+      if (o.stacked) o.series.forEach(function (sr, j) { if ((sr.values[i] || 0) > 0) der = j; });
       o.series.forEach(function (sr, j) {
         var val = Math.max(0, sr.values[i] || 0); if (!val) return;
         var y0 = o.stacked ? Y(acc + val) : Y(val), hh = o.stacked ? Y(acc) - Y(acc + val) : Y(0) - Y(val);
-        s += '<rect x="' + (o.stacked ? x : x + j * cw).toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + Math.max(1, cw - (o.stacked ? 0 : 1)).toFixed(1) + '" height="' + Math.max(0, hh).toFixed(1) + '" fill="' + sr.color + '"/>';
+        var xx = o.stacked ? x : x + j * cw, ww = Math.max(1, cw - (o.stacked ? 0 : 2)); hh = Math.max(0, hh);
+        s += !o.stacked || j === der ? '<path d="' + colArr_(xx, y0, ww, hh) + '" fill="' + sr.color + '"/>'
+          : '<rect x="' + xx.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + ww.toFixed(1) + '" height="' + hh.toFixed(1) + '" fill="' + sr.color + '"/>';
+        if (!o.stacked && cw >= 26) s += '<text x="' + (xx + ww / 2).toFixed(1) + '" y="' + (y0 - 4).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="bold" fill="#334155">' + nb(val) + '</text>';
         acc += val;
       });
       if (i % pasLab === 0) s += '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="' + (n > 20 ? 10 : 11) + '" fill="#334155">' + e_(o.labels[i]) + '</text>';
@@ -233,19 +274,25 @@
     var n = o.labels.length, pw = W - L - R, ph = H - T - B - lgPlus, vals = [];
     o.series.forEach(function (sr) { sr.values.forEach(function (v) { if (isN_(v)) vals.push(v); }); });
     if (!vals.length) return '';
+    if (o.bande) vals.push(o.bande[0], o.bande[1]);
     var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), st = pasAxe(Math.max(1, mx - mn));
     var lo = Math.floor(mn / st) * st, hi = Math.ceil(mx / st) * st; if (hi === lo) hi = lo + st;
     var X = function (i) { return L + (n === 1 ? pw / 2 : i * pw / (n - 1)); }, Y = function (v) { return T + ph - (v - lo) / (hi - lo) * ph; };
     var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '><rect width="' + W + '" height="' + H + '" fill="#fff"/>';
     if (o.title) s += '<text x="' + (W / 2) + '" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#004C46">' + e_(o.title) + '</text>';
+    if (o.bande) s += '<rect x="' + L + '" y="' + Y(o.bande[1]) + '" width="' + pw + '" height="' + (Y(o.bande[0]) - Y(o.bande[1])) + '" fill="#CDEEE5"/>';
     for (var v = lo; v <= hi + 1e-9; v += st) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#E2E8F0"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="#64748B">' + nb(v) + '</text>';
     var pasLab = Math.max(1, Math.ceil(n / Math.floor(pw / 46)));
     for (var i = 0; i < n; i += pasLab) s += '<text x="' + X(i).toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="11" fill="#334155">' + e_(o.labels[i]) + '</text>';
+    if (o.entre) { // surface entre deux courbes (mini – maxi)
+      var hau = [], bas = []; o.series[o.entre[0]].values.forEach(function (v, i) { var w = o.series[o.entre[1]].values[i]; if (isN_(v) && isN_(w)) { bas.unshift(X(i).toFixed(1) + ',' + Y(v).toFixed(1)); hau.push(X(i).toFixed(1) + ',' + Y(w).toFixed(1)); } });
+      if (hau.length > 1) s += '<polygon points="' + hau.concat(bas).join(' ') + '" fill="#004C46" fill-opacity=".07"/>';
+    }
     o.series.forEach(function (sr) {
       var pts = []; sr.values.forEach(function (v, i) { if (isN_(v)) pts.push(X(i).toFixed(1) + ',' + Y(v).toFixed(1)); }); // trous interpolés, comme le script
       if (!pts.length) return;
-      s += '<polyline fill="none" stroke="' + sr.color + '" stroke-width="2" points="' + pts.join(' ') + '"' + (sr.dash ? ' stroke-dasharray="4 4"' : '') + '/>';
-      if (!sr.dash) pts.forEach(function (p) { var q = p.split(','); s += '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="3" fill="' + sr.color + '"/>'; });
+      s += '<polyline fill="none" stroke="' + sr.color + '" stroke-width="' + (sr.gras ? 3 : 2) + '" stroke-linejoin="round" points="' + pts.join(' ') + '"' + (sr.dash ? ' stroke-dasharray="4 4"' : '') + '/>';
+      if (!sr.dash) pts.forEach(function (p) { var q = p.split(','); s += '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="' + (sr.gras ? 4.5 : 3) + '" fill="' + sr.color + '" stroke="#fff" stroke-width="1.5"/>' + (sr.gras ? '<text x="' + q[0] + '" y="' + (+q[1] - 9) + '" text-anchor="middle" font-size="11" font-weight="bold" fill="' + sr.color + '">' + (isN_(+q[1]) ? fr_(lo + (T + ph - q[1]) / ph * (hi - lo), 1) : '') + '</text>' : ''); });
     });
     s += legende(o.series, L, H - 14 - lgPlus, W);
     return s + '</svg>';
@@ -261,13 +308,15 @@
       var f = p[1] / tot, b = a + f * 2 * Math.PI;
       if (f >= 0.9999) s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + p[2] + '"/>';
       else s += '<path d="M' + cx + ' ' + cy + 'L' + (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1) + 'A' + r + ' ' + r + ' 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' +
-        (cx + r * Math.cos(b)).toFixed(1) + ' ' + (cy + r * Math.sin(b)).toFixed(1) + 'Z" fill="' + p[2] + '" stroke="#fff" stroke-width="1.5"/>';
+        (cx + r * Math.cos(b)).toFixed(1) + ' ' + (cy + r * Math.sin(b)).toFixed(1) + 'Z" fill="' + p[2] + '" stroke="#fff" stroke-width="2.5"/>';
       var m = (a + b) / 2;
-      if (f >= 0.04) s += '<text x="' + (cx + r * 0.65 * Math.cos(m)).toFixed(1) + '" y="' + (cy + r * 0.65 * Math.sin(m) + 5).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">' + Math.round(f * 100) + ' %</text>';
+      if (f >= 0.04) s += '<text x="' + (cx + r * 0.8 * Math.cos(m)).toFixed(1) + '" y="' + (cy + r * 0.8 * Math.sin(m) + 5).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">' + Math.round(f * 100) + ' %</text>';
       var ly = cy - o.parts.length * 13 + i * 26 + 8;
-      s += '<rect x="440" y="' + (ly - 11) + '" width="14" height="14" rx="2" fill="' + p[2] + '"/><text x="462" y="' + ly + '" font-size="13" fill="#334155">' + e_(p[0]) + ' · ' + fr_(p[1], o.dec === undefined ? 1 : o.dec) + ' ' + (o.unite || 'MWh') + '</text>';
+      s += '<rect x="400" y="' + (ly - 11) + '" width="14" height="14" rx="3" fill="' + p[2] + '"/><text x="422" y="' + ly + '" font-size="13" fill="#334155">' + e_(p[0]) + ' · ' + fr_(p[1], o.dec === undefined ? 1 : o.dec) + ' ' + (o.unite || 'MWh') + '</text>';
       a = b;
     });
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.6).toFixed(1) + '" fill="#fff"/><text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" font-size="26" font-weight="bold" fill="#004C46">' + fr_(tot, tot >= 1000 ? 0 : 1) + '</text>' +
+      '<text x="' + cx + '" y="' + (cy + 23) + '" text-anchor="middle" font-size="12" fill="#64748B">' + (o.unite || 'MWh') + '</text>';
     return s + '</svg>';
   }
   /** Barres horizontales (une valeur par ligne, couleur par ligne) */
@@ -288,6 +337,23 @@
     });
     if (o.legend) s += legende(o.legend, 20, Hleg, W);
     return s + '</svg>';
+  }
+
+  /** Comparaison en colonnes, du plus petit au plus grand, avec la médiane. rows : [{t, v, c, gras}] */
+  function comparV_(o) {
+    var n = o.rows.length, W = o.w || 760, H = 370, L = 48, R = 12, T = 40, B = 118, pw = W - L - R, ph = H - T - B, bw = pw / n, w = Math.min(40, bw * 0.68);
+    var max = Math.max.apply(null, o.rows.map(function (r) { return r.v; })) || 1, st = pasAxe(max), top = Math.ceil(max / st) * st, Y = function (v) { return T + ph - v / top * ph; };
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" ' + FONT + '><rect width="' + W + '" height="' + H + '" fill="#fff"/>' +
+      '<text x="' + (W / 2) + '" y="20" text-anchor="middle" font-size="14" font-weight="bold" fill="#004C46">' + e_(o.title) + '</text>';
+    for (var v = 0; v <= top + 1e-9; v += st) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#E2E8F0"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="#64748B">' + nb(v) + '</text>';
+    if (isN_(o.mediane)) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(o.mediane) + '" y2="' + Y(o.mediane) + '" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 4"/>';
+    o.rows.forEach(function (r, i) {
+      var c = L + (i + 0.5) * bw, y = Y(r.v);
+      s += '<path d="' + colArr_(c - w / 2, y, w, Math.max(1, T + ph - y)) + '" fill="' + r.c + '"/>';
+      if (bw >= 27 || r.gras) s += '<text x="' + c.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" font-size="' + (r.gras ? 12 : 10) + '" font-weight="bold" fill="' + (r.gras ? '#004C46' : '#64748B') + '" stroke="#fff" stroke-width="3" paint-order="stroke">' + fr_(r.v, 3) + '</text>';
+      s += '<text transform="translate(' + (c + 4).toFixed(1) + ',' + (T + ph + 13) + ') rotate(-45)" text-anchor="end" font-size="10"' + (r.gras ? ' font-weight="bold" fill="#004C46"' : ' fill="#334155"') + '>' + e_(r.t) + '</text>';
+    });
+    return s + legende(o.legend, 20, H - 10, W) + '</svg>';
   }
 
   /* ================= plan des halls : même plan que la fiche salon (plan-r0.js, fond AutoCAD) ================= */
@@ -498,20 +564,19 @@
     if (rows.length < 2) return '';
     var lab = rows.map(function (j) { return dcourt_(j.date); });
     var sr = [
-      { name: 'Halls moyenne', color: CH.fonce, values: rows.map(function (j) { return j.int ? r1_(j.int.moy) : null; }) },
+      { name: 'Halls moyenne', gras: true, color: CH.fonce, values: rows.map(function (j) { return j.int ? r1_(j.int.moy) : null; }) },
       { name: 'Halls mini', color: CH.vertClair, values: rows.map(function (j) { return j.int ? r1_(j.int.min) : null; }) },
       { name: 'Halls maxi', color: CH.corail, values: rows.map(function (j) { return j.int ? r1_(j.int.max) : null; }) },
       { name: 'Extérieur moyenne', color: CH.orange, values: rows.map(function (j) { return j.ext ? r1_(j.ext.tmoy) : null; }) }];
-    if (bornes) sr.push({ name: 'Plage de référence (' + fr_(lo) + ' – ' + fr_(hi) + ' °C)', color: CH.ardoise, dash: true, values: rows.map(function () { return lo; }) },
-      { name: 'Plage de référence maxi', noLeg: true, color: CH.ardoise, dash: true, values: rows.map(function () { return hi; }) });
-    return courbes({ labels: lab, series: sr, title: 'Températures journalières (°C)', w: 760, h: 340 });
+    if (bornes) sr.push({ name: 'Plage de référence (' + fr_(lo) + ' – ' + fr_(hi) + ' °C)', color: '#CDEEE5', values: [] });
+    return courbes({ labels: lab, series: sr, bande: bornes ? [lo, hi] : null, entre: [1, 2], title: 'Températures journalières (°C)', w: 760, h: 340 });
   }
   function chartSite_(R) {
     if (!R.siteOk) return '';
-    return colonnes({ labels: R.siteJ.map(function (j) { return dcourt_(j.date) + (j.salon ? ' •' : ''); }),
+    return colonnes({ labels: R.siteJ.map(function (j) { return dcourt_(j.date); }), bandes: R.siteJ.map(function (j) { return j.salon; }),
       series: [{ name: 'Électricité parc', color: CH.vert, values: R.siteJ.map(function (j) { return j.e === null ? 0 : r1_(j.e, 2); }) },
         { name: 'Gaz', color: CH.corail, values: R.siteJ.map(function (j) { return j.g === null ? 0 : r1_(j.g, 2); }) }],
-      title: 'Consommation journalière du site (MWh) — • = jour de salon', legend: true, w: 760, h: 320 });
+      title: 'Consommation journalière du site (MWh) — fond vert : jours de salon', legend: true, w: 760, h: 320 });
   }
   /** Libellé d'indicateur pour les rapports : « Élec CVC » écrit « Électricité pour le CVC » */
   function libR_(l) { return String(l || '').replace(/[ÉE]lec CVC/g, 'Électricité pour le CVC'); }
@@ -527,11 +592,11 @@
     var col = function (x) { return x.ici ? CH.fonce : CH.vertClair; };
     var leg = [{ name: 'Autres salons', color: CH.vertClair }, { name: 'Ce salon', color: CH.fonce }];
     var CAT = M.CATEGORIES[R.cat] || {}, plur = { HIVER: 'salons d\'hiver', ETE: 'salons d\'été', MI: 'salons de mi-saison' }[R.cat] || 'salons';
-    return barresH({ title: libR_(CAT.lib) + ' (' + CAT.unite + ') — ' + plur + ' ' + R.compAns, legend: leg, w: 760,
-      rows: R.comp.map(function (x) {
-        var n = x.salon.length > 26 ? x.salon.slice(0, 25) + '…' : x.salon;
-        return { t: n + ' (' + dcourt_(x.debut) + ')', v: r1_(x.v, 3), c: col(x), gras: x.ici };
-      }) });
+    var titre = libR_(CAT.lib) + ' (' + CAT.unite + ') — ' + plur + ' ' + R.compAns, nomC = function (x, n) { return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+    if (R.comp.length <= 32) return comparV_({ title: titre, w: 760, mediane: R.mediane, legend: isN_(R.mediane) ? leg.concat([{ name: 'Médiane des autres salons (' + fr_(R.mediane, 3) + ')', color: '#334155', dash: true }]) : leg,
+      rows: R.comp.map(function (x) { return { t: nomC(x.salon, 19) + (R.compAns.length > 4 ? ' ' + x.debut.slice(2, 4) : ''), v: r1_(x.v, 3), c: col(x), gras: x.ici }; }) });
+    return barresH({ title: titre, legend: leg, w: 760,
+      rows: R.comp.map(function (x) { return { t: nomC(x.salon, 26) + ' (' + dcourt_(x.debut) + ')', v: r1_(x.v, 3), c: col(x), gras: x.ici }; }) });
   }
 
   /** Signature énergétique : un point par salon (T extérieure moyenne / élec CVC + gaz en kWh/m²/jour), ce salon en avant, courbe en V du modèle */
@@ -552,13 +617,16 @@
     g += '<text x="' + (L + pw / 2) + '" y="' + (T + ph + 34) + '" text-anchor="middle" font-size="11" fill="#64748B">Température extérieure moyenne pendant le salon (°C)</text>';
     g += '<text transform="translate(16,' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="#64748B">kWh/m²/jour</text>';
     var d = ''; for (var tt = t0; tt <= t1 + 1e-9; tt += 0.25) d += (d ? 'L' : 'M') + X(tt).toFixed(1) + ' ' + Y(M.modeleT(P, tt)).toFixed(1);
+    g += '<rect x="' + X(t0) + '" y="' + T + '" width="' + (X(P.baseDJU) - X(t0)).toFixed(1) + '" height="' + ph + '" fill="' + CAT.HIVER.coul + '" fill-opacity=".05"/><rect x="' + X(P.seuilDJF).toFixed(1) + '" y="' + T + '" width="' + (X(t1) - X(P.seuilDJF)).toFixed(1) + '" height="' + ph + '" fill="' + CAT.ETE.coul + '" fill-opacity=".06"/>' +
+      '<path d="' + d + 'L' + X(t1).toFixed(1) + ' ' + Y(0) + 'L' + X(t0).toFixed(1) + ' ' + Y(0) + 'Z" fill="#00AB89" fill-opacity=".14"/>' +
+      '<text x="' + (X(P.baseDJU) - 5) + '" y="' + (T + 13) + '" text-anchor="end" font-size="10" fill="#64748B">chauffage</text><text x="' + (X(P.seuilDJF) + 5) + '" y="' + (T + 13) + '" font-size="10" fill="#64748B">rafraîchissement</text>';
     g += '<path d="' + d + '" fill="none" stroke="#334155" stroke-opacity=".6" stroke-width="1.6" stroke-dasharray="6 4"/>';
     R.sign.forEach(function (p) { var c = (CAT[p.cat] || CAT.MI).coul; if (p.y > top) return; g += '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="4.5" fill="' + c + '" fill-opacity=".45" stroke="' + c + '" stroke-opacity=".8"/>'; });
     var ic = R.signIci, cx = X(ic.t), cy = Y(ic.y);
-    g += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="8" fill="#004C46" stroke="#fff" stroke-width="2"/>';
+    g += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="14" fill="#004C46" fill-opacity=".18"/><circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="8" fill="#004C46" stroke="#fff" stroke-width="2"/>';
     var nom = R.s.salon.length > 28 ? R.s.salon.slice(0, 27) + '…' : R.s.salon, droite = cx < L + pw * 0.7;
-    g += '<text x="' + (cx + (droite ? 12 : -12)).toFixed(1) + '" y="' + (cy - 10).toFixed(1) + '" text-anchor="' + (droite ? 'start' : 'end') + '" font-size="12" font-weight="bold" fill="#004C46">' + e_(nom) + '</text>';
-    var leg = M.ORDRE_CAT.map(function (k) { return { name: CAT[k].nom, color: CAT[k].coul }; }).concat([{ name: 'Ce salon', color: '#004C46' }, { name: 'Modèle (attendu)', color: '#334155', dash: true }]);
+    g += '<text x="' + (cx + (droite ? 12 : -12)).toFixed(1) + '" y="' + (cy - 10).toFixed(1) + '" text-anchor="' + (droite ? 'start' : 'end') + '" font-size="13" font-weight="bold" fill="#004C46" stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">' + e_(nom) + '</text>';
+    var leg = M.ORDRE_CAT.map(function (k) { return { name: CAT[k].nom, color: CAT[k].coul }; }).concat([{ name: 'Ce salon', color: '#004C46' }, { name: 'Modèle (attendu)', color: '#334155', dash: true }, { name: 'Mieux que prévu', color: '#CDEEE5' }]);
     g += legende(leg, L, H - 12, W);
     return g + '</svg>';
   }
@@ -639,14 +707,14 @@
     var B = R.carbone, P = R.P, h = '<h2>Bilan carbone</h2>';
     if (!B || !B.ok) return h + '<p class="muted">Ni consommation ni quantité de déchets renseignée pour ce salon.</p>';
     h += chTuiles_([
-      [tco_(B.total), 'Émissions totales estimées'],
-      [tco_(B.energie), 'Énergie (électricité + gaz)'],
-      [B.dechets.length ? tco_(B.totalDechets) : '—', 'Déchets' + (B.dechets.length ? '' : ' (non renseignés)')],
-      [isN_(B.kgM2) ? fr_(B.kgM2, 2) + ' kg' : '—', 'CO₂e par m² loué'],
-      [B.tonnes > 0 ? fr_(B.tonnes, 2) + ' t' : '—', 'Déchets collectés'],
-      [isN_(B.kgDechetsM2) ? fr_(B.kgDechetsM2, 2) + ' kg' : '—', 'Déchets par m² loué'],
-      [isN_(B.tJour) ? tco_(B.tJour) : '—', 'Émissions par jour'],
-      [B.dechets.length ? pc_(B.totalDechets / B.total) : '—', 'Part des déchets']
+      [tco_(B.total), 'Émissions totales estimées', 'co2'],
+      [tco_(B.energie), 'Énergie (électricité + gaz)', 'elec'],
+      [B.dechets.length ? tco_(B.totalDechets) : '—', 'Déchets' + (B.dechets.length ? '' : ' (non renseignés)'), 'dechets'],
+      [isN_(B.kgM2) ? fr_(B.kgM2, 2) + ' kg' : '—', 'CO₂e par m² loué', 'm2'],
+      [B.tonnes > 0 ? fr_(B.tonnes, 2) + ' t' : '—', 'Déchets collectés', 'dechets'],
+      [isN_(B.kgDechetsM2) ? fr_(B.kgDechetsM2, 2) + ' kg' : '—', 'Déchets par m² loué', 'm2'],
+      [isN_(B.tJour) ? tco_(B.tJour) : '—', 'Émissions par jour', 'jour'],
+      [B.dechets.length ? pc_(B.totalDechets / B.total) : '—', 'Part des déchets', 'dechets']
     ], 4);
     // Émissions par poste : électricité, gaz, déchets regroupés (le détail des flux est dans le tableau suivant)
     var L = B.postes.slice();
@@ -692,10 +760,10 @@
     if (C.total === null) return h + '<p class="muted">Consommations d\'électricité et de gaz non disponibles pour ce salon.</p>';
     var surf = o.surfaceLouee, j = o.jours;
     h += chTuiles_([
-      [eur_(C.elec), 'Électricité parc (Enedis)'],
-      [eur_(C.gaz), 'Gaz' + (isN_(s.gazPart) ? ' (part de l\'évènement)' : '')],
-      [eur_(C.total), 'Total électricité + gaz'],
-      [surf > 0 ? fr_(C.total / surf, 2) + ' € HT' : '—', 'Par m² loué' + (j > 0 ? ' · ' + eur_(C.total / j) + ' par jour' : '')]
+      [eur_(C.elec), 'Électricité parc (Enedis)', 'elec'],
+      [eur_(C.gaz), 'Gaz' + (isN_(s.gazPart) ? ' (part de l\'évènement)' : ''), 'gaz'],
+      [eur_(C.total), 'Total électricité + gaz', 'euro'],
+      [surf > 0 ? fr_(C.total / surf, 2) + ' € HT' : '—', 'Par m² loué' + (j > 0 ? ' · ' + eur_(C.total / j) + ' par jour' : ''), 'm2']
     ], 4);
     var gp = n0_(s.gaz);
     h += '<table><tr><th class="l">Énergie</th><th>Consommation (MWh)</th><th>Prix unitaire</th><th>Coût</th><th>Part</th></tr>' +
@@ -722,22 +790,22 @@
     if (on('plan') && Object.keys(sel).length) h += '<h2>Plan des halls utilisés</h2>' + img_(planSvg_(sel, halls), 660);
     if (on('synthese')) h += '<h2>Synthèse</h2><div class="syn">' + ul(C.synthese) + '</div>';
     if (on('chiffres')) h += '<h2>Chiffres clés</h2>' + chTuiles_([
-      [u_(R.extMoy, 1, '°C'), 'T extérieure moyenne'],
-      [t.nVal ? u_(t.moy, 1, '°C') : '—', 'T moyenne des halls'],
-      [pc_(t.pctConfort), 'Valeurs dans la plage de référence'],
-      [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour'],
-      [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)'],
-      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (somme des deux compteurs GRDF, tout le site, ' + (s.gazDebut && s.gazDebut < s.debut ? 'de la veille de l\'ouverture, relance du chauffage, à la fermeture' : 'sur les jours du salon') + ') · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.gazNonChauffe ? ', hall 7 sans chauffage' : s.sansGaz && s.chauffeGaz === false ? ', cuisines / ateliers / bureaux seulement (évènement sans chauffage)' : s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : '')],
-      [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (compteur GRDF, chaudières + rooftops, tout le site)'],
-      [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (compteur GRDF, tout le site)'],
-      [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh')],
-      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazChauffage) > 0 ? 'Électricité pour le CVC + gaz de chauffage du salon' : 'Électricité pour le CVC + gaz'],
-      (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', libR_(c.lib) + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1)] : ['n.s.', 'Indicateur de performance']; })(),
-      [pc_(o.ecart, true), 'Écart / prévision'],
-      [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : '')],
+      [u_(R.extMoy, 1, '°C'), 'T extérieure moyenne', 'ext'],
+      [t.nVal ? u_(t.moy, 1, '°C') : '—', 'T moyenne des halls', 'temp'],
+      [pc_(t.pctConfort), 'Valeurs dans la plage de référence', 'ok'],
+      [u_(o.djuRetenus, 1), 'DJU retenus' + (s.djuForces !== '' ? ' (forcés)' : '') + ' · ' + u_(o.djuJour, 2) + ' / jour', 'dju'],
+      [u_(s.elecParc, 1, 'MWh'), 'Électricité parc (Enedis)', 'elec'],
+      [u_(s.gazSite === undefined ? s.gaz : s.gazSite, 1, 'MWh'), 'Gaz TOTAL PARC (somme des deux compteurs GRDF, tout le site, ' + (s.gazDebut && s.gazDebut < s.debut ? 'de la veille de l\'ouverture, relance du chauffage, à la fermeture' : 'sur les jours du salon') + ') · part de l\'évènement : ' + fr_(n0_(s.gaz)) + ' MWh' + (isN_(s.gazPart) ? ' (' + pc_(s.gazPart) + ')' : '') + (s.gazNonChauffe ? ', hall 7 sans chauffage' : s.sansGaz && s.chauffeGaz === false ? ', cuisines / ateliers / bureaux seulement (évènement sans chauffage)' : s.sansGaz ? ', cuisines / ateliers / bureaux seulement (halls chauffés à l\'électricité)' : ''), 'gaz'],
+      [isN_(o.gazChaudSite) ? u_(o.gazChaudSite, 1, 'MWh') : '—', 'Gaz Chaufferie / Hall 7 (compteur GRDF, chaudières + rooftops, tout le site)', 'gaz'],
+      [isN_(o.gazChaudSite) && isN_(s.gazSite === undefined ? s.gaz : s.gazSite) ? u_(Math.max(0, (s.gazSite === undefined ? s.gaz : s.gazSite) - o.gazChaudSite), 1, 'MWh') : '—', 'Gaz Cuisine / Atelier / Bureaux (compteur GRDF, tout le site)', 'gaz'],
+      [u_(o.elec, 1, 'MWh'), 'Électricité des halls (TGBT) · dont électricité pour le CVC ' + u_(o.cvc, 1, 'MWh'), 'elec'],
+      [u_(o.cvcGaz, 1, 'MWh'), n0_(o.gazChauffage) > 0 ? 'Électricité pour le CVC + gaz de chauffage du salon' : 'Électricité pour le CVC + gaz', 'cvc'],
+      (function () { var c = R.cat && M.CATEGORIES[R.cat], v = o.perf && o.perf.v; return c ? [isN_(v) ? fr_(v, 3) + ' ' + c.unite : 'n.s.', libR_(c.lib) + ' · ' + c.long.charAt(0).toLowerCase() + c.long.slice(1), 'perf'] : ['n.s.', 'Indicateur de performance', 'perf']; })(),
+      [pc_(o.ecart, true), 'Écart / prévision', 'ecart'],
+      [u_(o.pvSite, 1, 'MWh'), 'Production PV autoconsommée' + (o.pvSite > 0 ? ' (parking ' + fr_(o.pvParking) + ' + hall 4.3 ' + fr_(o.pvHall) + ')' : ''), 'pv'],
       R.carbone && R.carbone.ok
-        ? [tco_(R.carbone.total), 'Bilan carbone estimé' + (isN_(R.carbone.kgM2) ? ' · ' + fr_(R.carbone.kgM2, 2) + ' kg CO₂e / m² loué' : '') + (R.carbone.dechets.length ? '' : ' (énergie seule)')]
-        : ['—', 'Bilan carbone (données manquantes)']
+        ? [tco_(R.carbone.total), 'Bilan carbone estimé' + (isN_(R.carbone.kgM2) ? ' · ' + fr_(R.carbone.kgM2, 2) + ' kg CO₂e / m² loué' : '') + (R.carbone.dechets.length ? '' : ' (énergie seule)'), 'co2']
+        : ['—', 'Bilan carbone (données manquantes)', 'co2']
     ], 4);
     // Confort thermique : conditions extérieures puis températures dans les halls
     if (on('temp')) {
