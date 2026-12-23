@@ -1,7 +1,7 @@
 /* Prévisions et vigilance de l'onglet Météo (lancé toutes les heures par conso-quotidien, message « previsions »).
  *  - Vigilance Météo-France du Rhône (DPVigilance) et dernière mesure de la station de Bron (DPObs) : à chaque passage
  *  - Prévisions au point d'Eurexpo : AROME heure par heure jusqu'à 48 h, puis ARPEGE jusqu'à 96 h ; seulement quand un
- *    nouveau calcul est disponible (environ 290 requêtes, quota de 100 par minute et par API)
+ *    nouveau calcul est disponible (environ 320 requêtes, quota de 100 par minute et par API)
  * Résultat : Firestore ConsoMeteo/previsions (lu par l'appli, écrit par la fonction seulement).
  * Neige : cumul en mm d'eau, à peu près égal à la hauteur en cm (1 mm d'eau ≈ 1 cm de neige fraîche). */
 const BASE = 'https://public-api.meteofrance.fr/public/';
@@ -59,15 +59,17 @@ async function observation(cle) {
 /** Dernier calcul du modèle entièrement publié : on vérifie que sa dernière heure utile (fin) répond, sinon calcul précédent */
 async function dernierCalcul(cle, m, maintenant, fin, pas) {
   const x = await appel(cle, m.url + 'GetCapabilities?service=WCS&version=2.0.1&language=eng');
+  // nuages : facultatifs, servent seulement au dessin du ciel
+  const nua = (x.match(/CoverageId>(TOTAL_CLOUD_COVER[A-Z_]*?)___\d{4}/) || [])[1] || null;
   const l = [...x.matchAll(/CoverageId>WIND_SPEED_GUST__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND___(\d{4}-\d\d-\d\dT\d\d)\.00\.00Z</g)]
     .map(y => Date.parse(y[1] + ':00:00Z')).filter(t => t <= maintenant - m.delai * H).sort((a, b) => b - a).slice(0, 5);
   for (const r of l) {
-    try { for (const c of ['raf', 't']) await valeur(cle, m, r, c, r + fin * H); for (const c of ['pl', 'ne']) await valeur(cle, m, r, c, r + fin * H, pas); return r; } catch (e) { if (e.status !== 404) throw e; }
+    try { for (const c of ['raf', 't']) await valeur(cle, m, r, c, r + fin * H); for (const c of ['pl', 'ne']) await valeur(cle, m, r, c, r + fin * H, pas); return { r, nua }; } catch (e) { if (e.status !== 404) throw e; }
   }
   throw new Error('Aucun calcul de prévision complet.');
 }
-async function valeur(cle, m, calcul, champ, t, pas) {
-  const [nom, haut] = CHAMPS[champ];
+async function valeur(cle, m, calcul, champ, t, pas, nua) {
+  const [nom, haut] = champ === 'nu' ? [nua, null] : CHAMPS[champ];
   const id = nom + '___' + iso(calcul).replace(/:/g, '.') + (pas ? '_PT' + pas + 'H' : '');
   const x = await appel(cle, m.url + 'GetCoverage?service=WCS&version=2.0.1&coverageid=' + id + '&subset=time(' + iso(t) + ')' +
     (haut ? '&subset=height(' + haut + ')' : '') + '&subset=lat(' + LAT + ')&subset=long(' + LON + ')&format=application/wmo-grib');
@@ -75,6 +77,7 @@ async function valeur(cle, m, calcul, champ, t, pas) {
   if (!v) throw new Error('Valeur illisible : ' + id);
   const n = Number(v[1]);
   if (champ === 'raf' ? !(n >= 0 && n < 100) : champ === 't' ? !(n > 200 && n < 340) : !(n > -1 && n < 1000)) throw new Error('Valeur hors limites : ' + id + ' = ' + n);
+  if (champ === 'nu') return arr(Math.max(0, n), 2);
   return champ === 'raf' ? arr(n * 3.6, 0) : champ === 't' ? arr(n - 273.15, 1) : arr(Math.max(0, n), 1);
 }
 /** Lance les demandes sans dépasser le quota (90 par minute) ; une valeur manquante reste nulle */
@@ -84,13 +87,16 @@ async function lot(taches, ecart) {
   return rates;
 }
 async function previsions(cle, avant, maintenant, ecart) {
-  const [ra, rp] = await Promise.all([dernierCalcul(cle, MODELES.arome, maintenant, 48, 1), dernierCalcul(cle, MODELES.arpege, maintenant, 96, 3)]);
-  if (avant && avant.arome === iso(ra) && avant.arpege === iso(rp)) return avant;
-  const h = [], ta = [], tp = [], finA = ra + 48 * H, finP = rp + 96 * H;
+  const [ca, cp] = await Promise.all([dernierCalcul(cle, MODELES.arome, maintenant, 48, 1), dernierCalcul(cle, MODELES.arpege, maintenant, 96, 3)]);
+  const ra = ca.r, rp = cp.r;
+  if (avant && avant.nuages && avant.arome === iso(ra) && avant.arpege === iso(rp)) return avant;
+  const h = [], ta = [], tp = [], tn = [[], []], finA = ra + 48 * H, finP = rp + 96 * H;
   const demande = (liste, m, calcul, o, champ, pas) => { o[champ] = null; liste.push(async () => { o[champ] = await valeur(cle, m, calcul, champ, Date.parse(o.h), pas); }); };
   const debut = Math.max(ra + H, Math.floor(maintenant / H) * H);
   for (let t = debut; t <= finP; t += H) {
     const o = { h: iso(t) }; h.push(o);
+    const c = t <= finA ? ca : cp;
+    if ((t - finA) % (3 * H) === 0 && c.nua) { o.nu = null; tn[c === ca ? 0 : 1].push(async () => { o.nu = await valeur(cle, c === ca ? MODELES.arome : MODELES.arpege, c.r, 'nu', Date.parse(o.h), null, c.nua); }); }
     if (t <= finA) { demande(ta, MODELES.arome, ra, o, 'raf'); demande(ta, MODELES.arome, ra, o, 't'); demande(ta, MODELES.arome, ra, o, 'pl', 1); demande(ta, MODELES.arome, ra, o, 'ne', 1); } else {
       demande(tp, MODELES.arpege, rp, o, 'raf');
       if ((t - finA) % (3 * H) === 0) { o.pas = 3; demande(tp, MODELES.arpege, rp, o, 't'); demande(tp, MODELES.arpege, rp, o, 'pl', 3); demande(tp, MODELES.arpege, rp, o, 'ne', 3); }
@@ -98,7 +104,12 @@ async function previsions(cle, avant, maintenant, ecart) {
   }
   const rates = (await Promise.all([lot(ta, ecart), lot(tp, ecart)])).reduce((a, b) => a + b, 0);
   if (rates > (ta.length + tp.length) * 0.05) throw new Error('Prévisions incomplètes (' + rates + ' valeurs manquantes) : anciennes prévisions gardées.');
-  return { arome: iso(ra), arpege: iso(rp), recu: iso(maintenant), h };
+  // nuages ensuite (même quota) ; selon le service, valeurs de 0 à 1 ou en % : ramenées en %
+  await Promise.all(tn.map(l => lot(l, ecart)));
+  const nu = h.filter(o => o.nu != null);
+  if (nu.length && nu.every(o => o.nu <= 1.001)) nu.forEach(o => { o.nu = o.nu * 100; });
+  nu.forEach(o => { o.nu = Math.min(100, Math.round(o.nu)); });
+  return { nuages: true, arome: iso(ra), arpege: iso(rp), recu: iso(maintenant), h };
 }
 
 /** Chaque partie est indépendante : en cas de panne, l'ancienne est gardée avec sa date et l'erreur est notée */
