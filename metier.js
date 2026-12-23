@@ -84,6 +84,7 @@
       // tarifs de l'énergie (€ HT par kWh), pour les coûts des salons et le graphique en € (Réglages)
       prixElec: num_(p.PrixElec) === '' ? 0.17 : num_(p.PrixElec),
       prixGaz: num_(p.PrixGaz) === '' ? 0.111 : num_(p.PrixGaz),
+      prixInjection: num_(p.PrixInjection) === '' ? 109.85 : num_(p.PrixInjection), // vente de l'électricité injectée, €/MWh
       // consignes de rafraîchissement propres à certains salons : { id du salon: °C } (Réglages, champ ConsignesFroid)
       consignesFroid: p.ConsignesFroid && typeof p.ConsignesFroid === 'object' ? p.ConsignesFroid : {},
       // productions de froid partagées : { id du salon: [id des lignes de production de froid qui l'ont alimenté] }

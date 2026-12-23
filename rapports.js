@@ -1118,6 +1118,8 @@
     return s + '</svg>';
   }
   function pvRapportHtml_(R, X, D) {
+    var prix = X.P && isN_(X.P.prixInjection) ? X.P.prixInjection : null, rev = function (kwh) { return isN_(kwh) && prix !== null ? kwh / 1000 * prix : null; };
+    var eur = function (v) { return isN_(v) ? pvFr_(v, 0) + ' €' : '—'; };
     var y = R.mois.slice(0, 4), titre = R.label.charAt(0).toUpperCase() + R.label.slice(1);
     var part = (R.prod > 0 && R.auto !== null) ? R.auto / R.prod * 100 : null;
     var S = null, E = null;
@@ -1125,7 +1127,7 @@
     try { E = pvEvenementsMois_(R, X); } catch (e) { console.warn(e); }
     var cover = chCouverture_('Rapport de production photovoltaïque', titre, ['Centrale d\'injection · PV des parkings · PV du hall 4.3']);
     var h = '<h1>Production photovoltaïque</h1><div class="sub">' + pvEsc_(titre) + '</div>';
-    var phr = (R.d0 ? 'Du ' + R.label.replace(/^du /, '') : 'En ' + R.label) + ', la centrale a injecté <b>' + pvMWh_(R.jInj ? R.inj : null) + ' MWh</b> sur le réseau';
+    var phr = (R.d0 ? 'Du ' + R.label.replace(/^du /, '') : 'En ' + R.label) + ', la centrale a injecté <b>' + pvMWh_(R.jInj ? R.inj : null) + ' MWh</b> sur le réseau' + (R.jInj && prix !== null ? ', soit environ <b>' + eur(rev(R.inj)) + '</b> de revenus' : '');
     phr += R.auto !== null ? ' et le site a autoconsommé <b>' + pvMWh_(R.auto) + ' MWh</b> de production PV (parkings ' + pvMWh_(R.jPark ? R.park : null) + ' MWh, hall 4.3 ' + pvMWh_(R.h43) + ' MWh).' : '.';
     phr += R.nInd ? ' ' + R.nInd + ' indisponibilité' + (R.nInd > 1 ? 's ont' : ' a') + ' été relevée' + (R.nInd > 1 ? 's' : '') + ' pour <b>' + pvHM_(R.hInd) + '</b> cumulées sur ' + R.jInd + ' jour' + (R.jInd > 1 ? 's' : '') + '.' : ' Aucune indisponibilité n\'a été relevée.';
     var ps = pvSitePhrase_(R, S, E);
@@ -1138,13 +1140,13 @@
     if (manq.length) h += '<div class="note">Données incomplètes — ' + pvEsc_(manq.join(' ; ')) + '.</div>';
     h += '<h2>Chiffres clés</h2>' + chTuiles_([
       [pvMWh_(R.jInj ? R.inj : null) + ' MWh', 'Injection réseau (postes PTR1 à PTR4)', 'inj'],
+      [eur(R.jInj ? rev(R.inj) : null), 'Revenus de l\'injection (' + pvFr_(prix, 2) + ' €/MWh)', 'euro'],
       [pvMWh_(R.jPark ? R.park : null) + ' MWh', 'PV parkings, autoconsommé (Enspire)', 'park'],
       [pvMWh_(R.h43) + ' MWh', 'PV hall 4.3, autoconsommé (' + (R.jH43 ? 'FusionSolar' : 'index TGBT') + ')', 'hall'],
       [pvMWh_(R.auto) + ' MWh', 'Autoconsommation site', 'elec'],
       [pvMWh_(R.prod) + ' MWh', 'Production PV totale', 'pv'],
       [pvFr_(part, 0) + ' %', 'Part autoconsommée', 'ok'],
-      [pvHM_(R.hInd), 'Indisponibilités · ' + R.nInd + ' évènement' + (R.nInd > 1 ? 's' : ''), 'horloge'],
-      [R.jInd + ' j', 'Jours concernés par une indisponibilité', 'jour']
+      [pvHM_(R.hInd), 'Indisponibilités · ' + R.nInd + ' évènement' + (R.nInd > 1 ? 's' : '') + (R.nInd ? ' sur ' + R.jInd + ' jour' + (R.jInd > 1 ? 's' : '') : ''), 'horloge']
     ], 4);
     var jl = R.jours.map(function (j, i) { return pvJl_(R, j, i); });
     h += '<h2>Production journalière</h2>';
@@ -1162,15 +1164,16 @@
     }
     h += '<h2>Cumul ' + y + '</h2>' + img_(pvAnneeSvg(R.annee, R.prec && R.prec.annee, +y), 680);
     h += '<p class="muted">Injection et autoconsommation sont tracées séparément, chacune à son échelle (l\'injection est environ 20 fois plus élevée).</p>';
-    h += '<table><tr><th class="l">Mois</th><th>Injection (MWh)</th><th>PV parkings (MWh)</th><th>PV hall 4.3 (MWh)</th><th>Autoconso. (MWh)</th><th>Indispo.</th></tr>';
+    h += '<table><tr><th class="l">Mois</th><th>Injection (MWh)</th><th>Revenus (€)</th><th>PV parkings (MWh)</th><th>PV hall 4.3 (MWh)</th><th>Autoconso. (MWh)</th><th>Indispo.</th></tr>';
     var T = { inj: 0, park: 0, h43: 0, auto: 0, h: 0 };
     R.annee.forEach(function (a) {
       T.inj += a.inj || 0; T.park += a.park || 0; T.h43 += a.h43 || 0; T.auto += a.auto || 0; T.h += a.hInd || 0;
-      h += '<tr' + ((R.d0 ? a.mois >= R.d0.slice(0, 7) && a.mois <= R.d1.slice(0, 7) : a.mois === R.mois) ? ' class="hl"' : '') + '><td class="l">' + a.label + '</td><td>' + pvMWh_(a.inj) + '</td><td>' + pvMWh_(a.park) + '</td><td>' +
+      h += '<tr' + ((R.d0 ? a.mois >= R.d0.slice(0, 7) && a.mois <= R.d1.slice(0, 7) : a.mois === R.mois) ? ' class="hl"' : '') + '><td class="l">' + a.label + '</td><td>' + pvMWh_(a.inj) + '</td><td>' + pvFr_(rev(a.inj), 0) + '</td><td>' + pvMWh_(a.park) + '</td><td>' +
         pvMWh_(a.h43) + '</td><td>' + pvMWh_(a.auto) + '</td><td>' + pvHM_(a.hInd) + '</td></tr>';
     });
-    h += '<tr class="tot"><td class="l">Total</td><td>' + pvMWh_(T.inj) + '</td><td>' + pvMWh_(T.park) + '</td><td>' + pvMWh_(T.h43) +
+    h += '<tr class="tot"><td class="l">Total</td><td>' + pvMWh_(T.inj) + '</td><td>' + pvFr_(rev(T.inj), 0) + '</td><td>' + pvMWh_(T.park) + '</td><td>' + pvMWh_(T.h43) +
       '</td><td>' + pvMWh_(T.auto) + '</td><td>' + pvHM_(T.h) + '</td></tr></table>';
+    if (prix !== null) h += '<p class="muted">Revenus estimés : MWh injectés × ' + pvFr_(prix, 2) + ' €/MWh.</p>';
     h += '<h2 class="brk">Indisponibilités (Agregio)</h2>';
     if (!R.ind.length) h += '<p class="muted">Aucune indisponibilité relevée sur ' + pvSur_(R) + '.</p>';
     else {
@@ -1183,14 +1186,14 @@
       h += '<p class="muted">Les rampes de montée/descente des groupes A et B ne sont pas comptées par Agregio.</p>';
     }
     if (R.comm) h += '<h2>Commentaire</h2><p>' + pvEsc_(R.comm).replace(/\n/g, '<br>') + '</p>';
-    h += '<h2 class="brk">Détail par jour</h2><table><tr><th class="l">Jour</th><th>Injection (kWh)</th><th>PV parkings (kWh)</th><th>PV hall 4.3 (kWh)</th><th>Indisponibilité</th></tr>';
+    h += '<h2 class="brk">Détail par jour</h2><table><tr><th class="l">Jour</th><th>Injection (kWh)</th><th>Revenus (€)</th><th>PV parkings (kWh)</th><th>PV hall 4.3 (kWh)</th><th>Indisponibilité</th></tr>';
     var js = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
     R.jours.forEach(function (j) {
       var dj = new Date(+j.d.slice(0, 4), +j.d.slice(5, 7) - 1, +j.d.slice(8, 10)).getDay();
-      h += '<tr><td class="l">' + js[dj] + ' ' + j.d.slice(8, 10) + '/' + j.d.slice(5, 7) + '</td><td>' + pvFr_(j.inj, 0) +
+      h += '<tr><td class="l">' + js[dj] + ' ' + j.d.slice(8, 10) + '/' + j.d.slice(5, 7) + '</td><td>' + pvFr_(j.inj, 0) + '</td><td>' + pvFr_(rev(j.inj), 0) +
         '</td><td>' + pvFr_(j.park, 0) + '</td><td>' + pvFr_(j.h43, 0) + '</td><td>' + (j.h > 0 ? pvHM_(j.h) : '') + '</td></tr>';
     });
-    h += '<tr class="tot"><td class="l">Total</td><td>' + pvFr_(R.jInj ? R.inj : null, 0) + '</td><td>' + pvFr_(R.jPark ? R.park : null, 0) + '</td><td>' + pvFr_(R.jH43 ? R.h43 * 1 : null, 0) + '</td><td>' + pvHM_(R.hInd) + '</td></tr></table>';
+    h += '<tr class="tot"><td class="l">Total</td><td>' + pvFr_(R.jInj ? R.inj : null, 0) + '</td><td>' + pvFr_(R.jInj ? rev(R.inj) : null, 0) + '</td><td>' + pvFr_(R.jPark ? R.park : null, 0) + '</td><td>' + pvFr_(R.jH43 ? R.h43 * 1 : null, 0) + '</td><td>' + pvHM_(R.hInd) + '</td></tr></table>';
     h += pvSiteHtml_(R, S, E);
     h += chFin_('Rapport généré le ' + paris() + '. Sources : injection = somme des postes PTR1 à PTR4, PV parkings Enspire (Huawei), PV hall 4.3 FusionSolar (Huawei) ou index TGBT, indisponibilités Agregio (activations à prix spot négatif).');
     return { cover: cover, body: h };

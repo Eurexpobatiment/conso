@@ -13,6 +13,7 @@
     inj: '<path d="M12 20V6M6 12l6-6 6 6M4 3h16"/>',
     park: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7.5h3a2.8 2.8 0 0 1 0 5.6h-3"/>',
     hall: '<path d="M3 21V9l9-5 9 5v12M3 21h18M9 21v-7h6v7"/>',
+    euro: '<path d="M18 6a7 7 0 1 0 0 12M4 10h9M4 14h9"/>',
     horloge: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     temp: '<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>'
   };
@@ -78,7 +79,7 @@
     box.innerHTML = '<div class="kh">' +
       hero('elec', 'var(--s1)', 'Élec Enedis ' + an, fmt(d.enedis, 0), 'MWh', '<b>' + fmt(d.coutE, 0) + '</b> € HT', mini(parMois('e'), 'var(--s1)', 'MWh')) +
       hero('gaz', 'var(--s3)', 'Gaz ' + an, fmt(d.gaz, 0), 'MWh', '<b>' + fmt(d.coutG, 0) + '</b> € HT', mini(parMois('g'), 'var(--s3)', 'MWh')) +
-      hero('pv', 'var(--s4)', '<span title="Autoconsommation : PV parking + hall 4.3">Solaire ' + an + '</span>', '<span id="kpi_inj">…</span>', 'MWh injectés', '<b id="kpi_auto">…</b> MWh autoconsommés', '<div id="kpi_pvm"></div>') +
+      hero('pv', 'var(--s4)', '<span title="Autoconsommation : PV parking + hall 4.3">Solaire ' + an + '</span>', '<span id="kpi_inj">…</span>', 'MWh injectés', '<b id="kpi_rev">…</b> de revenus<br><b id="kpi_auto">…</b> MWh autoconsommés', '<div id="kpi_pvm"></div>') +
       hero('co2', 'var(--text-2)', 'Bilan carbone des salons', fmt(d.co2, 0), 't CO₂e', 'énergie et déchets', vizC) +
       '</div><div class="ks">' +
       petit('salon', 'var(--accent)', d.n, 'Salons suivis') +
@@ -202,6 +203,7 @@
   function tuilesPV(D, per) {
     var V = '#004C46', P = '#00AB89', H = '#7FD5C4', an = D.annee || [], mw = function (k) { return isNum(k) ? fmt(k / 1000, 1) : '—'; };
     var actif = function (i) { var m = an[i] && an[i].mois; return !!m && (per ? m >= per.du.slice(0, 7) && m <= per.au.slice(0, 7) : m === D.mois); };
+    var eur = function (v) { return isNum(v) ? fmt(v, 0) + ' €' : '—'; }, cumul = an.reduce(function (t, a) { return t + (a.inj || 0); }, 0);
     var mois = function (k, c) { return mini(an.map(function (a) { return (a[k] || 0) / 1000; }), c, 'MWh', actif); };
     var inj = D.jInj ? D.inj : null, park = D.jPark ? D.park : null, part = D.prod > 0 && D.auto != null ? D.auto / D.prod : null;
     var q = [['Injection', inj, V], ['Parking', park, P], ['Hall 4.3', D.h43, H]].filter(function (x) { return x[1] > 0; });
@@ -209,11 +211,12 @@
       q.map(function (x) { return '<span><i style="background:' + x[2] + '"></i>' + x[0] + ' ' + mw(x[1]) + '</span>'; }).join('') + '</div>' : '';
     var box = $('pvKpis'); box.className = '';
     box.innerHTML = '<div class="kh">' +
-      hero('inj', V, 'Injection réseau', mw(inj), 'MWh', D.jInj + '/' + D.nbJ + ' j relevés', mois('inj', V)) +
+      hero('inj', V, 'Injection réseau', mw(inj), 'MWh', '<b>' + eur(pvRev(inj)) + '</b> · ' + D.jInj + '/' + D.nbJ + ' j relevés', mois('inj', V)) +
       hero('park', P, 'PV parking', mw(park), 'MWh', D.jPark + '/' + D.nbJ + ' j relevés', mois('park', P)) +
       hero('hall', '#3DB8A0', 'PV hall 4.3', mw(D.h43), 'MWh', D.h43 == null ? (per ? 'non relevé' : 'à saisir') : (per ? D.jH43 + '/' + D.nbJ + ' j relevés' : 'FusionSolar'), mois('h43', H)) +
       hero('pv', 'var(--s4)', 'Production PV totale', mw(D.prod), 'MWh', 'injection + autoconsommation', bar) +
       '</div><div class="ks" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">' +
+      petit('euro', V, eur(pvRev(cumul)), 'Revenus de l\'injection, cumul ' + String(D.mois).slice(0, 4) + ' (' + fmt(B.params.prixInjection, 2) + ' €/MWh)') +
       petit('elec', P, mw(D.auto) + ' <small>MWh</small>', 'Autoconsommation site (parking + hall 4.3)') +
       petit('m2', P, isNum(part) ? fmt(part * 100, 0) + ' %' : '—', 'Part autoconsommée', part) +
       petit('horloge', D.hInd > 0 ? 'var(--bad)' : 'var(--muted)', pvHM(D.hInd), 'Indisponibilités · ' + D.nInd + ' évènement(s) · ' + D.jInd + ' j') +
@@ -225,7 +228,7 @@
     J.forEach(function (j, i) { var v = j[key]; if (v != null) { nb++; tot += v; if (v / div > max) { max = v / div; im = i; } } });
     var jm = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7); }, dU = unit === 'MWh' ? 1 : 0;
     var h = '<div style="display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;margin:10px 0 4px"><b style="font-size:14px"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:' + coul + ';margin-right:6px;vertical-align:-1px"></i>' + titre + '</b><span class="spacer"></span>' +
-      '<span class="small muted">total <b style="color:var(--text)">' + (nb ? fmt(tot / 1000, 1) + ' MWh' : '—') + '</b>' + (max ? ' · moyenne <b style="color:var(--text)">' + fmt(tot / nb / div, dU) + ' ' + unit + '/j</b> · meilleur jour <b style="color:var(--text)">' + jm(J[im].d) + '</b>' : '') + '</span></div>';
+      '<span class="small muted">total <b style="color:var(--text)">' + (nb ? fmt(tot / 1000, 1) + ' MWh' : '—') + '</b>' + (max ? ' · moyenne <b style="color:var(--text)">' + fmt(tot / nb / div, dU) + ' ' + unit + '/j</b> · meilleur jour <b style="color:var(--text)">' + jm(J[im].d) + '</b>' + (indispo ? ' · revenus <b style="color:var(--text)">' + fmt(pvRev(tot), 0) + ' €</b>' : '') : '') + '</span></div>';
     if (!max) return h + '<div class="muted small" style="margin-bottom:10px">Aucune valeur relevée pour ' + (per ? 'cette période' : 'ce mois') + '.</div>';
     var tk = ticks(0, max * 1.08, 4), mx = tk[tk.length - 1], lg = n > 62, W = Math.max(700, n * (lg ? 9 : 33) + 56), L = 46, R = 8, T = 10, ph = 140, Bm = indispo ? 32 : 24, H = T + ph + Bm, pas = (W - L - R) / n;
     var Y = function (v) { return T + ph - v / mx * ph; }, X = function (i) { return L + i * pas; }, w = Math.min(40, pas * 0.68), g = '';
@@ -241,7 +244,7 @@
     g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + my + '" y2="' + my + '" style="stroke:var(--text);stroke-opacity:.5;stroke-dasharray:6 4"/>';
     if (im >= 0) g += '<text class="val" x="' + (X(im) + pas / 2) + '" y="' + (Y(max) - 4) + '" text-anchor="middle">' + fmt(max, dU) + '</text>';
     J.forEach(function (j, i) {
-      var raw = j[key], tt = '<b>' + jm(j.d) + '</b><i style="background:' + coul + '"></i>' + (raw == null ? 'non relevé' : fmt(raw / div, unit === 'MWh' ? 2 : 0) + ' ' + unit) + (indispo && j.h > 0 ? '<br><span class="muted">indisponibilité ' + pvHM(j.h) + '</span>' : '');
+      var raw = j[key], tt = '<b>' + jm(j.d) + '</b><i style="background:' + coul + '"></i>' + (raw == null ? 'non relevé' : fmt(raw / div, unit === 'MWh' ? 2 : 0) + ' ' + unit + (indispo ? '<br>Revenus : ' + fmt(pvRev(raw), 0) + ' €' : '')) + (indispo && j.h > 0 ? '<br><span class="muted">indisponibilité ' + pvHM(j.h) + '</span>' : '');
       g += '<rect class="sh" style="cursor:default" x="' + X(i).toFixed(1) + '" y="0" width="' + pas.toFixed(1) + '" height="' + H + '" data-t="' + esc(tt) + '"/>';
     });
     return h + '<div class="chartbox" style="height:auto;overflow-x:auto;margin-bottom:6px"><svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:' + Math.min(W, 640) + 'px">' + g + '</svg></div>';

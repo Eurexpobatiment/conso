@@ -831,7 +831,7 @@ function renderElecPV(){
   ((EPV.an===an&&EPV.data)||[]).forEach(function(a){var m=M[+String(a.mois).slice(5,7)-1];if(!m)return;m.park=(a.park||0)/1000;m.h43=(a.h43||0)/1000});
   // tuiles du tableau : totaux PV de l'année (onglet PV), injection et autoconsommation parking + hall 4.3
   if(EPV.an===an&&!EPV.enc){var ti=0,ta=0,ni=0,na=0;(EPV.data||[]).forEach(function(a){if(isNum(a.inj)){ti+=a.inj;ni++}if(isNum(a.park)||isNum(a.h43)){ta+=(a.park||0)+(a.h43||0);na++}});
-    if($('kpi_inj'))$('kpi_inj').textContent=ni?fmt(ti/1000,0):'—'; if($('kpi_auto'))$('kpi_auto').textContent=na?fmt(ta/1000,0):'—';TABLEAU.solaire(EPV.data)}
+    if($('kpi_inj')){$('kpi_inj').textContent=ni?fmt(ti/1000,0):'—';$('kpi_rev').textContent=ni?fmt(pvRev(ti),0)+' €':'—'} if($('kpi_auto'))$('kpi_auto').textContent=na?fmt(ta/1000,0):'—';TABLEAU.solaire(EPV.data)}
   var tot=M.map(function(m){return m.e+m.park+m.h43}), vmax=Math.max.apply(null,tot);
   if(!(vmax>0)){bx.innerHTML='<div class="empty">Pas encore de données.</div>';$('epvTot').textContent='';return}
   var te=0,tp=0;M.forEach(function(m){te+=m.e;tp+=m.park+m.h43});
@@ -1840,7 +1840,7 @@ $('grdfBtn').onclick=grdfAnalyser;
 var PFIELDS=[['Annee','Année de suivi','annee'],['BaseDJU','Base DJU chauffage (°C)','baseDJU'],['SeuilDJF','Seuil DJF rafraîchissement (°C)','seuilDJF'],
   ['SeuilHiver','Salon d\'hiver et ratio kWh/m²/DJU à partir de (DJU / jour)','seuilHiver'],['SeuilEte','Salon d\'été à partir de (DJF / jour)','seuilEte'],
   ['CibleHiver','Cible hiver — chauffage (kWh/m²/DJU)','cibleHiver'],['CibleEte','Cible été — rafraîchissement (kWh/m²/jour, élec CVC)','cibleEte'],['CibleMi','Cible mi-saison — freecooling (kWh/m²/jour)','cibleMi'],
-  ['PrixElec','Prix de l\'électricité (€ HT / kWh)','prixElec'],['PrixGaz','Prix du gaz (€ HT / kWh)','prixGaz']];
+  ['PrixElec','Prix de l\'électricité (€ HT / kWh)','prixElec'],['PrixGaz','Prix du gaz (€ HT / kWh)','prixGaz'],['PrixInjection','Prix de vente de l\'injection PV (€ / MWh)','prixInjection']];
 var PREVFIELDS=[['PrevSocle','Socle (kWh/m²/jour)','prevSocle'],['CoeffPrev','Chauffage (kWh/m²/DJU)','coeffPrev'],['PrevClim','Rafraîchissement (kWh/m²/DJF)','prevClim']];
 function renderPrevReglages(p){
   var A=p.modeleAuto||{},f3=function(v){return isNum(v)?fmt(v,3):'—'};
@@ -2001,6 +2001,8 @@ function pvYM(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)}
 function pvMoisPrec(){var d=new Date();return pvYM(new Date(d.getFullYear(),d.getMonth(),1))}
 function pvShift(n){var p=(PV.mois||pvMoisPrec()).split('-');loadPV(pvYM(new Date(+p[0],+p[1]-1+n,1)))}
 function pvN(s){if(s===null||s===undefined)return null;s=String(s).replace(/[\s  ]/g,'').replace(',','.');if(s==='')return null;var n=Number(s);return isFinite(n)?n:null}
+/* Revenus de l'injection (€) : kWh injectés × prix de vente des Réglages (€ / MWh) */
+function pvRev(kwh){var p=B&&B.params&&B.params.prixInjection;return isNum(kwh)&&isNum(p)?kwh/1000*p:null}
 function pvF(v,d){return isNum(v)?fmt(v,d):'—'}
 function pvMW(k,d){return isNum(k)?fmt(k/1000,d==null?1:d):'—'}
 function pvHM(h){if(!isNum(h)||h<=0)return '—';var m=Math.round(h*60);return Math.floor(m/60)+' h '+('0'+m%60).slice(-2)}
@@ -2114,13 +2116,13 @@ function renderPV(){
   $('pvJours').innerHTML=h;
   $('pvAnneeLbl').textContent=D.mois.slice(0,4);
   var T={inj:0,park:0,h43:0,auto:0,h:0};
-  h='<table><thead><tr><th style="text-align:left">Mois</th><th>Injection</th><th>PV parking</th><th>PV 4.3</th><th>Autoconso.</th><th>Indispo.</th></tr></thead><tbody>';
+  h='<table><thead><tr><th style="text-align:left">Mois</th><th>Injection</th><th>Revenus (€)</th><th>PV parking</th><th>PV 4.3</th><th>Autoconso.</th><th>Indispo.</th></tr></thead><tbody>';
   D.annee.forEach(function(a){
     T.inj+=a.inj||0;T.park+=a.park||0;T.h43+=a.h43||0;T.auto+=a.auto||0;T.h+=a.hInd||0;
     var sel=PV.periode?(a.mois>=PV.du.slice(0,7)&&a.mois<=PV.au.slice(0,7)):a.mois===D.mois;
-    h+='<tr'+(sel?' style="font-weight:650"':'')+'><td style="text-align:left">'+a.label+'</td><td>'+pvMW(a.inj)+'</td><td>'+pvMW(a.park)+'</td><td>'+pvMW(a.h43)+'</td><td>'+pvMW(a.auto)+'</td><td>'+pvHM(a.hInd)+'</td></tr>';
+    h+='<tr'+(sel?' style="font-weight:650"':'')+'><td style="text-align:left">'+a.label+'</td><td>'+pvMW(a.inj)+'</td><td>'+pvF(pvRev(a.inj),0)+'</td><td>'+pvMW(a.park)+'</td><td>'+pvMW(a.h43)+'</td><td>'+pvMW(a.auto)+'</td><td>'+pvHM(a.hInd)+'</td></tr>';
   });
-  h+='</tbody><tfoot><tr><th style="text-align:left">Total (MWh)</th><th>'+pvMW(T.inj)+'</th><th>'+pvMW(T.park)+'</th><th>'+pvMW(T.h43)+'</th><th>'+pvMW(T.auto)+'</th><th>'+pvHM(T.h)+'</th></tr></tfoot></table>';
+  h+='</tbody><tfoot><tr><th style="text-align:left">Total (MWh)</th><th>'+pvMW(T.inj)+'</th><th>'+pvF(pvRev(T.inj),0)+'</th><th>'+pvMW(T.park)+'</th><th>'+pvMW(T.h43)+'</th><th>'+pvMW(T.auto)+'</th><th>'+pvHM(T.h)+'</th></tr></tfoot></table>';
   $('pvAnnee').innerHTML=h;
   renderPVComp();
 }
