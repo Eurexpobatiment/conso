@@ -7,12 +7,39 @@
 (function () {
   'use strict';
   var K = { vert: '00AB89', fonce: '004C46', texte: '334155', gris: '64748B', clair: 'F4F4F2', ligne: 'E2E8F0', pale: 'E6F6F2', vclair: '7FD5C4',
-    orange: 'FBAE40', corail: 'F26B43', noir: '05211E', plus: 'C2410C', moins: '0B7A5E', bleu: '2A78D6', ete: 'EB6834', mi: '1BAF7A', ardoise: '94A3B8', note: 'FFF6E5' };
+    orange: 'FBAE40', corail: 'F26B43', noir: '05211E', plus: 'C2410C', moins: '0B7A5E', bleu: '2A78D6', ete: 'EB6834', mi: '1BAF7A', ardoise: '94A3B8', note: 'FFF6E5', rouge: 'C62828', prev: 'D5D3CD', eau: '0284C7' };
   var W = 13.333, X0 = 0.6, CW = 12.2, FF = 'Arial';
   var MOIS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
   var MOISL = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var MOISC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   var CAT = { HIVER: { nom: 'chauffé', noms: 'chauffés', coul: K.bleu }, ETE: { nom: 'climatisé', noms: 'climatisés', coul: K.ete }, MI: { nom: 'sans chauffage ni clim', noms: 'sans chauffage ni climatisation', coul: K.mi } };
+
+  /* pictogrammes (mêmes tracés que le tableau de bord), transformés en images par pictos() */
+  var IC = {
+    elec: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    gaz: '<path d="M12 3c.5 3.5 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.3 1.5 1 2 1.5 2C10.5 9 10 6 12 3z"/>',
+    pv: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    inj: '<path d="M12 20V6M6 12l6-6 6 6M4 3h16"/>',
+    co2: '<path d="M20 4C10 4 5 9 5 15c0 3 2 5 5 5 6 0 10-6 10-16zM4 21c2-5 5-8 10-11"/>',
+    salon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+    cvc: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/>',
+    temp: '<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
+    bas: '<path d="M12 4v15M6 13l6 6 6-6"/>', haut: '<path d="M12 20V5M6 11l6-6 6 6"/>', egal: '<path d="M5 9h14M5 15h14"/>',
+    perf: '<path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/>',
+    dechets: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
+  };
+  /** liste : ['elec|00AB89', …] → { 'elec|00AB89': image PNG } */
+  function pictos(liste) {
+    var out = {};
+    return Promise.all(liste.map(function (k) {
+      var a = k.split('|');
+      return new Promise(function (ok) {
+        var i = new Image(); i.onerror = function () { ok(); };
+        i.onload = function () { try { var c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(i, 0, 0, 160, 160); out[k] = c.toDataURL('image/png'); } catch (e) { } ok(); };
+        i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="-6 -6 36 36"><rect x="-6" y="-6" width="36" height="36" rx="10" fill="#' + a[1] + '" fill-opacity=".14"/><g fill="none" stroke="#' + a[1] + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + IC[a[0]] + '</g></svg>');
+      });
+    })).then(function () { return out; });
+  }
 
   /* ---------- outils ---------- */
   var isN = function (v) { return typeof v === 'number' && isFinite(v); };
@@ -213,7 +240,7 @@
     var th = function (t, al) { return { text: t, options: { bold: true, color: 'FFFFFF', fill: { color: K.fonce }, align: al || 'right', valign: 'middle', fontSize: 9 } }; };
     var table = function (s, rows, colW, y, fs, rowH, x, w) {
       x = x == null ? X0 : x; w = w || CW; var k = w / colW.reduce(function (a, b) { return a + b; }, 0);
-      s.addTable(rows, { x: x, y: y, w: w, colW: colW.map(function (c) { return c * k; }), fontSize: fs, fontFace: FF, color: K.texte, border: bord, valign: 'middle', margin: [3, 6, 3, 6], rowH: rowH || 0.4 });
+      s.addTable(rows, { x: x, y: y, w: w, colW: colW.map(function (c) { return c * k; }), fontSize: fs, fontFace: FF, color: K.texte, border: bord, align: 'right', valign: 'middle', margin: [3, 6, 3, 6], rowH: rowH || 0.4 });
     };
     var note = function (s, t, y, x, w) { s.addText(t, { x: x == null ? X0 : x, y: y, w: w || CW, h: 0.5, fontSize: 9, color: K.gris, fontFace: FF, margin: 0, valign: 'top' }); };
     // encadré « à retenir » / « pour comprendre »
@@ -226,16 +253,17 @@
       lignes.forEach(function (t) { r.push(typeof t === 'string' ? { text: t, options: { bullet: { indent: 12 }, breakLine: true, paraSpaceBefore: 5 } } : t); });
       s.addText(r, { x: x + 0.22, y: y + 0.1, w: w - 0.4, h: h - 0.2, fontSize: fs || 12, color: K.texte, fontFace: FF, margin: 0, valign: 'top', fit: 'shrink' });
     };
-    // tuiles de chiffres clés
+    // tuiles de chiffres clés : [valeur, libellé, précision, couleur, pictogramme]
     var tuiles = function (s, tu, y, h, par) {
       var g = 0.18, n = par || tu.length, tw = (CW - g * (n - 1)) / n;
       tu.forEach(function (t, i) {
-        var x = X0 + (i % n) * (tw + g), yy = y + Math.floor(i / n) * (h + g);
+        var x = X0 + (i % n) * (tw + g), yy = y + Math.floor(i / n) * (h + g), c = t[3] || K.vert, im = AS.ic && AS.ic[t[4] + '|' + c], dx = im ? 0.62 : 0;
         s.addShape('rect', { x: x, y: yy, w: tw, h: h, fill: { color: K.clair }, line: { color: K.clair, width: 0 } });
-        s.addShape('rect', { x: x, y: yy, w: tw, h: 0.05, fill: { color: t[3] || K.vert }, line: { color: t[3] || K.vert, width: 0 } });
-        s.addText(t[0], { x: x + 0.12, y: yy + 0.1, w: tw - 0.24, h: 0.5, fontSize: 20, bold: true, color: K.fonce, fontFace: FF, margin: 0, valign: 'middle', fit: 'shrink' });
+        s.addShape('rect', { x: x, y: yy, w: tw, h: 0.05, fill: { color: c }, line: { color: c, width: 0 } });
+        if (im) s.addImage({ data: im, x: x + 0.12, y: yy + 0.17, w: 0.46, h: 0.46 });
+        s.addText(t[0], { x: x + 0.14 + dx, y: yy + 0.13, w: tw - 0.26 - dx, h: 0.54, fontSize: 22, bold: true, color: K.fonce, fontFace: FF, margin: 0, valign: 'middle', fit: 'shrink' });
         s.addText([{ text: t[1], options: { bold: true, color: K.texte, breakLine: !!t[2] } }].concat(t[2] ? [{ text: t[2], options: { color: K.gris } }] : []),
-          { x: x + 0.12, y: yy + 0.6, w: tw - 0.24, h: h - 0.68, fontSize: 9, fontFace: FF, margin: 0, valign: 'top', fit: 'shrink' });
+          { x: x + 0.14, y: yy + 0.7, w: tw - 0.26, h: h - 0.76, fontSize: 9, fontFace: FF, margin: 0, valign: 'top', fit: 'shrink' });
       });
     };
     var axes = { catAxisLabelFontSize: 10, catAxisLabelColor: K.texte, catAxisLabelFontFace: FF, valAxisLabelFontSize: 9, valAxisLabelColor: K.gris, valAxisLabelFontFace: FF,
@@ -271,14 +299,14 @@
     (function () {
       var s = page('L\'essentiel de l\'année ' + an, 'les chiffres clés du tableau de bord, au ' + dlong(D.auj));
       var t = D.tot, tu = [
-        [String(D.nbSalons), 'Salons suivis', F.length + ' terminés à ce jour'],
-        [nf(t.cvcGaz), 'MWh pour chauffer et climatiser les halls', 'électricité de la climatisation et de la ventilation + gaz'],
-        D.site ? [nf(D.site.te), 'MWh d\'électricité depuis le 1er janvier', 'achetée au réseau (Enedis), tout le parc, avec ou sans salon'] : ['—', 'MWh d\'électricité depuis le 1er janvier', 'relevés du site indisponibles'],
-        D.site ? [nf(D.site.tg), 'MWh de gaz depuis le 1er janvier', 'chaudières, rooftops et cuisines, avec ou sans salon'] : ['—', 'MWh de gaz depuis le 1er janvier', 'relevés du site indisponibles'],
-        [nf(t.co2), 'tonnes de CO₂', 'bilan carbone des salons (énergie + déchets)', K.ardoise],
-        [D.pv && isN(D.pv.inj) ? nf(D.pv.inj) : '—', 'MWh solaires injectés sur le réseau', 'production vendue en ' + an, K.orange],
-        [D.pv && isN(D.pv.auto) ? nf(D.pv.auto) : '—', 'MWh solaires consommés sur place', 'parkings et hall 4.3', K.orange],
-        [isN(t.conf) ? pcs(t.conf) : '—', 'des relevés de température dans la plage visée', t.nConf + ' salons avec relevés']];
+        D.site ? [nf(D.site.te), 'MWh d\'électricité depuis le 1er janvier', isN(D.P.prixElec) ? 'tout le parc, soit environ ' + nf(D.site.te * D.P.prixElec) + ' k€ HT' : 'tout le parc, avec ou sans salon', K.bleu, 'elec'] : ['—', 'MWh d\'électricité depuis le 1er janvier', 'relevés du site indisponibles', K.bleu, 'elec'],
+        D.site ? [nf(D.site.tg), 'MWh de gaz depuis le 1er janvier', isN(D.P.prixGaz) ? 'tout le parc, soit environ ' + nf(D.site.tg * D.P.prixGaz) + ' k€ HT' : 'chaudières, rooftops et cuisines, avec ou sans salon', K.corail, 'gaz'] : ['—', 'MWh de gaz depuis le 1er janvier', 'relevés du site indisponibles', K.corail, 'gaz'],
+        [D.pv && isN(D.pv.inj) ? nf(D.pv.inj) : '—', 'MWh solaires injectés sur le réseau', 'production vendue en ' + an, K.orange, 'inj'],
+        [D.pv && isN(D.pv.auto) ? nf(D.pv.auto) : '—', 'MWh solaires consommés sur place', 'parkings et hall 4.3', K.orange, 'pv'],
+        [String(D.nbSalons), 'Salons suivis', F.length + ' terminés à ce jour', K.vert, 'salon'],
+        [nf(t.cvcGaz), 'MWh pour chauffer et climatiser les halls', 'électricité de la climatisation et de la ventilation + gaz', K.vert, 'cvc'],
+        [nf(t.co2), 'tonnes de CO₂', 'bilan carbone des salons (énergie + déchets)', K.gris, 'co2'],
+        [isN(t.conf) ? pcs(t.conf) : '—', 'des relevés de température dans la plage visée', t.nConf + ' salons avec relevés', K.vert, 'temp']];
       tuiles(s, tu, 1.35, 1.2, 4);
       encadre(s, 'À retenir', A.points.slice(0, 6), X0, 4.15, CW, 2.55, 11);
     })();
@@ -315,7 +343,7 @@
         ser.push({ name: 'Solaire des parkings', labels: lab, values: PM.map(function (m) { return Math.round(m.park); }) });
         ser.push({ name: 'Solaire du hall 4.3', labels: lab, values: PM.map(function (m) { return Math.round(m.h43); }) });
       }
-      s.addChart(p.ChartType.bar, ser, o({ x: X0 - 0.1, y: 1.35, w: 7.6, h: 5.35, barDir: 'col', barGrouping: 'stacked', chartColors: ['004C46', K.vert, K.vclair], showLegend: true, legendPos: 'b', barGapWidthPct: 45 }));
+      s.addChart(p.ChartType.bar, ser, o({ x: X0 - 0.1, y: 1.35, w: 7.6, h: 5.35, barDir: 'col', barGrouping: 'stacked', chartColors: [K.bleu, K.vert, K.vclair], showLegend: true, legendPos: 'b', barGapWidthPct: 45 }));
       var L = ['Électricité achetée depuis le 1er janvier : ' + nf(D.site.te) + ' MWh (jusqu\'au ' + dlong(D.site.dn) + ').'];
       if (D.pv && isN(D.pv.auto)) L.push('Solaire consommé sur place : ' + nf(D.pv.auto) + ' MWh, soit ' + nf((A.pvPart || 0) * 100, 1) + ' % de l\'électricité utilisée par le site.');
       if (D.pv && isN(D.pv.inj)) L.push('Solaire injecté sur le réseau : ' + nf(D.pv.inj) + ' MWh (production de la grande centrale, vendue).');
@@ -331,10 +359,10 @@
       var cut_ = function (arr) { return arr.map(function (v, i) { return i < nM ? Math.round(v) : null; }); };
       s.addText('Électricité', { x: X0, y: 1.35, w: 3.7, h: 0.3, fontSize: 12, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
       s.addChart(p.ChartType.bar, [{ name: an, labels: lab, values: cut_(M.map(function (m) { return m.e; })) }, { name: D.site.cmpAn, labels: lab, values: cut_(M.map(function (m) { return m.ec; })) }],
-        o({ x: X0 - 0.1, y: 1.6, w: 3.95, h: 5.1, barDir: 'col', chartColors: ['004C46', 'CBD5E1'], showLegend: true, legendPos: 'b', barGapWidthPct: 35, catAxisLabelFontSize: 8 }));
+        o({ x: X0 - 0.1, y: 1.6, w: 3.95, h: 5.1, barDir: 'col', chartColors: [K.bleu, 'CBD5E1'], showLegend: true, legendPos: 'b', barGapWidthPct: 35, catAxisLabelFontSize: 8 }));
       s.addText('Gaz', { x: 4.5, y: 1.35, w: 3.7, h: 0.3, fontSize: 12, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
       s.addChart(p.ChartType.bar, [{ name: an, labels: lab, values: cut_(M.map(function (m) { return m.g; })) }, { name: D.site.cmpAn, labels: lab, values: cut_(M.map(function (m) { return m.gc; })) }],
-        o({ x: 4.4, y: 1.6, w: 3.95, h: 5.1, barDir: 'col', chartColors: [K.orange, 'CBD5E1'], showLegend: true, legendPos: 'b', barGapWidthPct: 35, catAxisLabelFontSize: 8 }));
+        o({ x: 4.4, y: 1.6, w: 3.95, h: 5.1, barDir: 'col', chartColors: [K.corail, 'CBD5E1'], showLegend: true, legendPos: 'b', barGapWidthPct: 35, catAxisLabelFontSize: 8 }));
       var L = [];
       if (A.site) {
         L.push({ text: 'Électricité : ' + nf(D.site.te) + ' MWh contre ' + nf(D.site.pe) + ' MWh, ' + pc(A.site.se) + '.', options: { bullet: { indent: 12 }, bold: true, color: A.site.se <= 0 ? K.moins : K.plus, breakLine: true, paraSpaceBefore: 5 } });
@@ -351,7 +379,7 @@
       var G = F.filter(function (x) { return isN(x.parcGaz) && x.parcGaz > 0; }).sort(function (a, b) { return b.parcGaz - a.parcGaz; }).slice(0, 15);
       if (G.length) s.addChart(p.ChartType.bar, [{ name: 'Électricité', labels: G.map(function (x) { return cut(x.nom, 24); }), values: G.map(function (x) { return Math.round(x.parc || 0); }) },
         { name: 'Gaz', labels: G.map(function (x) { return cut(x.nom, 24); }), values: G.map(function (x) { return Math.round(x.gazParc || 0); }) }],
-        o({ x: X0 - 0.1, y: 1.3, w: 7.6, h: 5.45, barDir: 'bar', barGrouping: 'stacked', chartColors: ['004C46', K.orange], catAxisOrientation: 'maxMin', showLegend: true, legendPos: 'b', barGapWidthPct: 45, catAxisLabelFontSize: 9 }));
+        o({ x: X0 - 0.1, y: 1.3, w: 7.6, h: 5.45, barDir: 'bar', barGrouping: 'stacked', chartColors: [K.bleu, K.corail], catAxisOrientation: 'maxMin', showLegend: true, legendPos: 'b', barGapWidthPct: 45, catAxisLabelFontSize: 9 }));
       var L = [];
       if (A.topTxt) L.push(A.topTxt);
       var big = A.top[0];
@@ -360,13 +388,43 @@
       encadre(s, 'À retenir', L, 8.35, 1.35, 4.45, 5.35, 12);
     })();
 
+    /* --- les salons au fil de l'année : colonnes dessinées (formes modifiables), comme sur le tableau de bord --- */
+    if (F.length > 2) (function () {
+      var L = F.slice().sort(function (a, b) { return a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0; }).slice(-44), n = L.length;
+      var s = page('Les salons au fil de l\'année', 'chauffage et climatisation des halls, de gauche à droite dans l\'ordre du calendrier (MWh)');
+      var gx = 1.15, gw = X0 + CW - gx, y0 = 5.4, h = 3.2, pas = gw / n, r = function (v) { return Math.round(v * 1000) / 1000; };
+      var mx = Math.max.apply(null, L.map(function (x) { return Math.max(x.cvcGaz, x.prev || 0); })), H = function (v) { return Math.sqrt(Math.max(0, v) / mx) * h; };
+      var bl = function (x, y, w, hh, c, arr) { if (hh > 0.004) s.addShape(arr && hh > 0.1 ? 'round2SameRect' : 'rect', { x: r(x), y: r(y), w: r(w), h: r(hh), fill: { color: c }, line: { color: c, width: 0 } }); };
+      var tx = function (t, x, y, w, o2) { var q = { x: r(x), y: r(y), w: r(w), h: 0.2, fontSize: 8, color: K.texte, fontFace: FF, margin: 0, align: 'center', valign: 'middle' }; Object.keys(o2 || {}).forEach(function (k) { q[k] = o2[k]; }); s.addText(t, q); };
+      for (var i = 0, k = 0; i < n; k++) { // un mois sur deux grisé
+        var m = L[i].debut.slice(0, 7), j = i; while (j < n && L[j].debut.slice(0, 7) === m) j++;
+        if (k % 2 === 0) bl(gx + i * pas, y0 - h - 0.55, (j - i) * pas, h + 0.55, K.clair);
+        tx(MOISC[+m.slice(5, 7) - 1], gx + (i + j) / 2 * pas - 0.4, y0 - h - 0.52, 0.8, { bold: true, fontSize: 9, color: K.gris }); i = j;
+      }
+      var der = -1; [0, 10, 50, 100, 250, 500, 1000, 2000, 4000].forEach(function (v) { // échelle resserrée : les petits salons restent lisibles
+        if (v > mx || (der >= 0 && H(v) - H(der) < 0.28)) return; der = v;
+        s.addShape('line', { x: gx, y: r(y0 - H(v)), w: gw, h: 0, line: { color: v ? K.ligne : K.ardoise, width: 0.75 } }); tx(nf(v), X0, y0 - H(v) - 0.1, gx - X0 - 0.08, { align: 'right', fontSize: 9, color: K.gris });
+      });
+      L.forEach(function (x, i) {
+        var c = gx + (i + 0.5) * pas, wp = Math.min(0.42, pas * 0.8), wr = Math.min(0.25, pas * 0.48), hp = isN(x.prev) ? H(x.prev) : 0, hr = H(x.cvcGaz);
+        bl(c - wp / 2, y0 - hp, wp, hp, K.prev, 1); bl(c - wr / 2, y0 - hr, wr, hr, x.ecart > 0.2 ? K.ete : K.bleu, 1);
+        tx(nf(x.cvcGaz, x.cvcGaz < 10 ? 1 : 0), c - 0.3, y0 - Math.max(hp, hr) - 0.2, 0.6, { bold: true, fontSize: n > 36 ? 7 : 8 });
+        // nom incliné : boîte tournée autour de son centre, dont la fin tombe sous la colonne
+        var bw = 1.35, a = Math.PI / 4; tx(cut(x.nom, 19), c - bw / 2 * Math.cos(a) - bw / 2 + 0.03, y0 + 0.1 + bw / 2 * Math.sin(a) - 0.1, bw, { rotate: 315, align: 'right', fontSize: 8 });
+      });
+      var lx = gx; [[K.bleu, 'Réel', 0.75], [K.prev, 'Prévision', 1.05], [K.ete, 'Réel, plus de 20 % au-dessus de la prévision', 3.2]].forEach(function (l) { bl(lx, 1.29, 0.14, 0.14, l[0]); tx(l[1], lx + 0.2, 1.26, l[2], { align: 'left', fontSize: 9 }); lx += l[2] + 0.25; });
+      var EC = L.filter(function (x) { return isN(x.ecart); }), sous = EC.filter(function (x) { return x.ecart <= 0; }).length;
+      if (EC.length) tx(sous + ' salons sur ' + EC.length + ' sous la prévision', X0 + CW - 4, 1.24, 4, { align: 'right', bold: true, fontSize: 11, color: K.fonce, h: 0.24 });
+      tx('Échelle resserrée pour que les petits salons restent lisibles : comparer les valeurs écrites au-dessus des colonnes.', X0, 6.6, CW, { align: 'left', color: K.gris, fontSize: 8 });
+    })();
+
     /* --- réel / prévu --- */
     if (A.prev.n) (function () {
       var R = A.prev, s = page('Les salons ont-ils consommé ce qui était prévu ?', 'chauffage et climatisation des halls, comparés à notre prévision (surface, durée, météo du salon)');
-      tuiles(s, [[String(R.moins.length), 'salons nettement en dessous', 'plus de 15 % sous la prévision', K.moins],
-        [String(R.ok), 'salons proches de la prévision', 'à ± 15 %', K.vert],
-        [String(R.plus.length), 'salons nettement au-dessus', 'plus de 15 % au-dessus', K.plus],
-        [pc(R.e), 'sur l\'ensemble des salons', nf(R.reel) + ' MWh pour ' + nf(R.prev) + ' MWh prévus', K.fonce]], 1.35, 1.1, 4);
+      tuiles(s, [[String(R.moins.length), 'salons nettement en dessous', 'plus de 15 % sous la prévision', K.moins, 'bas'],
+        [String(R.ok), 'salons proches de la prévision', 'à ± 15 %', K.vert, 'egal'],
+        [String(R.plus.length), 'salons nettement au-dessus', 'plus de 15 % au-dessus', K.plus, 'haut'],
+        [pc(R.e), 'sur l\'ensemble des salons', nf(R.reel) + ' MWh pour ' + nf(R.prev) + ' MWh prévus', K.fonce, 'perf']], 1.35, 1.1, 4);
       var ligne = function (x) {
         return [{ text: cut(x.nom, 26), options: { align: 'left', bold: true, color: K.fonce } }, { text: x.cat && CAT[x.cat] ? CAT[x.cat].nom : '—', options: { align: 'left', color: K.gris } },
           { text: nf(x.cvcGaz, x.cvcGaz < 100 ? 1 : 0) }, { text: nf(x.prev, x.prev < 100 ? 1 : 0) }, { text: pc(x.ecart), options: { bold: true, color: x.ecart > 0 ? K.plus : K.moins } }];
@@ -385,11 +443,11 @@
     if (A.hiver.L.length) (function () {
       var H = A.hiver, c = H.cible, s = page('Efficacité du chauffage des salons', 'énergie de chauffage par m² et par degré de froid (kWh/m²/DJU), du plus efficace au moins efficace');
       var lab = H.L.map(function (x) { return cut(x.nom, 18); }), r = function (v) { return Math.round(v * 1000) / 1000; };
-      var ser = [{ name: 'Objectif atteint', labels: lab, values: H.L.map(function (x) { return !c || x.perf <= c ? r(x.perf) : 0; }) },
-        { name: 'Au-dessus de l\'objectif', labels: lab, values: H.L.map(function (x) { return c && x.perf > c ? r(x.perf) : 0; }) }];
-      var opt = o({ x: X0 - 0.1, y: 1.3, w: 8.1, h: 5.45, barDir: 'col', barGrouping: 'stacked', chartColors: [K.vert, K.orange], showLegend: true, legendPos: 'b', barGapWidthPct: 30, catAxisLabelFontSize: 8, catAxisLabelRotate: -45, valAxisLabelFormatCode: '0.00', valAxisMinVal: 0 });
+      var ser = [{ name: c ? 'Jusqu\'à l\'objectif' : 'Énergie de chauffage', labels: lab, values: H.L.map(function (x) { return r(c ? Math.min(x.perf, c) : x.perf); }) }];
+      if (c) ser.push({ name: 'Au-dessus de l\'objectif', labels: lab, values: H.L.map(function (x) { return x.perf > c ? r(x.perf - c) : 0; }) });
+      var opt = o({ x: X0 - 0.1, y: 1.3, w: 8.1, h: 5.45, barDir: 'col', barGrouping: 'stacked', chartColors: [K.vert, K.rouge], showLegend: true, legendPos: 'b', barGapWidthPct: 30, catAxisLabelFontSize: 8, catAxisLabelRotate: -45, valAxisLabelFormatCode: '0.00', valAxisMinVal: 0 });
       if (c) {
-        s.addChart([{ type: p.ChartType.bar, data: ser, options: { barGrouping: 'stacked', chartColors: [K.vert, K.orange], barGapWidthPct: 30 } },
+        s.addChart([{ type: p.ChartType.bar, data: ser, options: { barGrouping: 'stacked', chartColors: [K.vert, K.rouge], barGapWidthPct: 30 } },
           { type: p.ChartType.line, data: [{ name: 'Objectif (' + nf(c, 3) + ')', labels: lab, values: H.L.map(function () { return c; }) }], options: { chartColors: [K.fonce], lineSize: 2, lineDataSymbol: 'none', lineDash: 'dash' } }], opt);
       } else s.addChart(p.ChartType.bar, ser, opt);
       var L = ['Cet indicateur dit combien d\'énergie il a fallu pour chauffer 1 m² de hall pendant une journée, pour chaque degré de froid dehors. Il permet de comparer des salons de taille et de météo différentes : plus il est bas, mieux c\'est.'];
@@ -401,8 +459,8 @@
 
     /* --- éditions précédentes --- */
     if (D.comp.length) (function () {
-      var N = 11, CP = D.comp;
-      for (var i = 0; i < Math.min(CP.length, N * 2); i += N) {
+      var N = 9, CP = D.comp;
+      for (var i = 0; i < Math.min(CP.length, N * 3); i += N) {
         var part = CP.slice(i, i + N), s = page('Comparaison avec l\'édition précédente', CP.length > N ? 'salons ' + (i + 1) + ' à ' + (i + part.length) + ' sur ' + CP.length + ', du plus gros au plus petit' : 'les mêmes salons, l\'édition d\'avant et celle de ' + an);
         var rows = [[th('Salon', 'left'), th('Édition comparée'), th('Énergie avant (MWh)'), th('Énergie ' + an + ' (MWh)'), th('Évolution brute'), th('Évolution comparable*'), th('Lecture', 'left')]].concat(part.map(function (c) {
           var lec = c.evol < -0.05 ? 'consomme moins' : c.evol > 0.05 ? 'consomme plus' : 'stable';
@@ -420,13 +478,17 @@
     /* --- carbone --- */
     if (A.co2.tot > 0) (function () {
       var C = A.co2, s = page('Bilan carbone des salons', 'émissions de gaz à effet de serre liées à l\'énergie et aux déchets (tonnes de CO₂)');
-      tuiles(s, [[nf(C.tot), 'tonnes de CO₂ au total', F.length + ' salons', K.ardoise], [nf(C.gaz), 'dues au gaz', pcs(C.gaz / C.tot) + ' du total', K.orange],
-        [nf(C.elec), 'dues à l\'électricité', pcs(C.elec / C.tot) + ' du total', '004C46'], [nf(C.dech), 'dues aux déchets', pcs(C.dech / C.tot) + ' du total', K.vclair]], 1.35, 1.1, 4);
+      tuiles(s, [[nf(C.tot), 'tonnes de CO₂ au total', F.length + ' salons', K.gris, 'co2'], [nf(C.gaz), 'dues au gaz', pcs(C.gaz / C.tot) + ' du total', K.corail, 'gaz'],
+        [nf(C.elec), 'dues à l\'électricité', pcs(C.elec / C.tot) + ' du total', K.bleu, 'elec'], [nf(C.dech), 'dues aux déchets', pcs(C.dech / C.tot) + ' du total', K.gris, 'dechets']], 1.35, 1.1, 4);
       var G = D.salons.filter(function (x) { return x.co2 && x.co2.t > 0; }).sort(function (a, b) { return b.co2.t - a.co2.t; }).slice(0, 10), lab = G.map(function (x) { return cut(x.nom, 24); });
-      s.addText('Les 10 salons qui émettent le plus', { x: X0, y: 2.65, w: 7.4, h: 0.3, fontSize: 12, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
+      var q = [['Gaz', C.gaz, K.corail], ['Électricité', C.elec, K.bleu], ['Déchets', C.dech, K.ardoise]].filter(function (x) { return x[1] > 0; });
+      s.addText('Répartition', { x: X0, y: 2.65, w: 2.9, h: 0.3, fontSize: 12, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
+      s.addChart(p.ChartType.doughnut, [{ name: 'Répartition', labels: q.map(function (x) { return x[0]; }), values: q.map(function (x) { return Math.round(x[1] * 10) / 10; }) }],
+        { x: X0 - 0.05, y: 3.05, w: 2.9, h: 3.6, holeSize: 60, chartColors: q.map(function (x) { return x[2]; }), dataBorder: { pt: 2, color: 'FFFFFF' }, showLegend: true, legendPos: 'b', legendFontSize: 9, legendFontFace: FF, legendColor: K.texte, showPercent: true, showValue: false, showLabel: false, showTitle: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 10, dataLabelFontBold: true });
+      s.addText('Les 10 salons qui émettent le plus', { x: 3.75, y: 2.65, w: 4.4, h: 0.3, fontSize: 12, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
       s.addChart(p.ChartType.bar, [{ name: 'Gaz', labels: lab, values: G.map(function (x) { return Math.round(x.co2.gaz * 10) / 10; }) }, { name: 'Électricité', labels: lab, values: G.map(function (x) { return Math.round(x.co2.elec * 10) / 10; }) },
         { name: 'Déchets', labels: lab, values: G.map(function (x) { return Math.round(x.co2.dech * 10) / 10; }) }],
-        o({ x: X0 - 0.1, y: 2.95, w: 7.6, h: 3.8, barDir: 'bar', barGrouping: 'stacked', chartColors: [K.orange, '004C46', K.vclair], catAxisOrientation: 'maxMin', showLegend: true, legendPos: 'b', barGapWidthPct: 40, catAxisLabelFontSize: 9 }));
+        o({ x: 3.6, y: 2.95, w: 4.65, h: 3.8, barDir: 'bar', barGrouping: 'stacked', chartColors: [K.corail, K.bleu, K.ardoise], catAxisOrientation: 'maxMin', showLegend: true, legendPos: 'b', barGapWidthPct: 40, catAxisLabelFontSize: 9 }));
       var L = [A.co2Txt];
       L.push('L\'électricité française est peu carbonée ; le gaz brûlé dans les chaudières l\'est beaucoup plus. Réduire le gaz est donc le premier levier pour notre bilan carbone.');
       if (C.dech > 0) L.push('Déchets : comptés pour les salons dont le prestataire nous a transmis le bilan.');
@@ -437,11 +499,11 @@
     if (A.temp) (function () {
       var Tm = A.temp, s = page('Les températures dans les halls', 'relevés faits pendant les salons par notre prestataire (Dalkia)');
       var L = Tm.L.slice().sort(function (a, b) { return a.debut < b.debut ? -1 : 1; }).slice(0, 14);
-      var rows = [[th('Salon', 'left'), th('Dates', 'left'), th('Température moyenne'), th('Dans la plage visée'), th('En dessous'), th('Au-dessus')]].concat(L.map(function (x) {
-        return [{ text: cut(x.nom, 28), options: { align: 'left', bold: true, color: K.fonce } }, { text: dfr(x.debut) + ' → ' + dfr(x.fin), options: { align: 'left', color: K.gris } },
-          { text: nf(x.temp.moy, 1) + ' °C' }, { text: pcs(x.temp.pc), options: { bold: true } }, { text: pcs(x.temp.pf) }, { text: pcs(x.temp.pch) }];
-      }));
-      table(s, rows, [2.6, 1.6, 1.4, 1.4, 1.1, 1.1], 1.35, 9.5, 0.34, X0, 7.7);
+      var lab = L.map(function (x) { return cut(x.nom, 22) + ' (' + nf(x.temp.moy, 1) + ' °C)'; }), v = function (k) { return L.map(function (x) { return Math.round((x.temp[k] || 0) * 100); }); };
+      s.addText('Part des relevés en dessous, dans et au-dessus de la plage visée (%), et température moyenne du salon', { x: X0, y: 1.3, w: 7.7, h: 0.3, fontSize: 11, bold: true, color: K.fonce, fontFace: FF, margin: 0 });
+      s.addChart(p.ChartType.bar, [{ name: 'En dessous', labels: lab, values: v('pf') }, { name: 'Dans la plage visée', labels: lab, values: v('pc') }, { name: 'Au-dessus', labels: lab, values: v('pch') }],
+        o({ x: X0 - 0.1, y: 1.6, w: 7.9, h: 5.15, barDir: 'bar', barGrouping: 'percentStacked', chartColors: ['93C5FD', K.vert, 'F9B384'], catAxisOrientation: 'maxMin', valAxisHidden: true, valGridLine: { style: 'none' }, showLegend: true, legendPos: 'b', barGapWidthPct: 35, catAxisLabelFontSize: 9,
+          showValue: true, dataLabelFormatCode: '0;;', dataLabelColor: K.noir, dataLabelFontSize: 9, dataLabelFontBold: true }));
       encadre(s, 'À retenir', [A.tempTxt, 'Plage visée : ' + nf(Tm.lo, 0) + ' à ' + nf(Tm.hi, 0) + ' °C, la température recherchée pour le public et les exposants.',
         'Chauffer un peu moins fort fait économiser de l\'énergie : l\'enjeu est de rester dans la plage, sans la dépasser.'], 8.6, 1.35, 4.2, 5.35, 11);
     })();
@@ -501,7 +563,7 @@
             { text: pc(x.ecart), options: { color: !isN(x.ecart) ? K.gris : x.ecart > 0.15 ? K.plus : x.ecart < -0.15 ? K.moins : K.texte } },
             { text: x.cat && CAT[x.cat] ? CAT[x.cat].nom : '—', options: { align: 'left', color: K.gris } }, { text: x.co2 ? nf(x.co2.t, 1) : '—' }];
         }));
-        table(s, rows, [2.5, 1.45, 0.6, 1.0, 1.15, 0.95, 1.15, 0.95, 0.75, 1.35, 0.75], 1.3, 9, 0.31);
+        table(s, rows, [2.3, 1.3, 0.6, 0.95, 1.1, 0.85, 1.15, 0.95, 0.75, 1.9, 0.75], 1.3, 9, 0.31);
       }
     })();
 
@@ -523,6 +585,8 @@
     })();
     return p;
   }
+
+  var PICTOS = [['elec', K.bleu], ['gaz', K.corail], ['inj', K.orange], ['pv', K.orange], ['salon', K.vert], ['cvc', K.vert], ['co2', K.gris], ['temp', K.vert], ['bas', K.moins], ['egal', K.vert], ['haut', K.plus], ['perf', K.fonce], ['dechets', K.gris]].map(function (x) { return x.join('|'); });
 
   /* =====================================================================
    * 4. Bouton
@@ -561,17 +625,17 @@
     var charte = FB && FB.lireDoc ? FB.lireDoc('ConsoServeur', 'charte').catch(function () { return {}; }) : Promise.resolve({});
     return Promise.all([charte, charger(), pvAnnee(an)]).then(function (r) {
       var ch = r[0] || {};
-      return Promise.all([image(ch.logo || B.logo || (FB && FB.D && FB.D.logo) || 'icon-512.png'), image(ch.photo)]).then(function (im) {
+      return Promise.all([image(ch.logo || B.logo || (FB && FB.D && FB.D.logo) || 'icon-512.png'), image(ch.photo), pictos(PICTOS)]).then(function (im) {
         var sel = document.getElementById('siteCmp');
         var D = collecter(B, { pv: r[2], cmp: sel ? sel.value : '', djMois: typeof djMois === 'function' ? djMois : null, alertes: nbAlertes(B),
           carbone: window.M && M.bilanCarbone ? function (s) { return M.bilanCarbone(s, B.params); } : null,
           modeleT: window.M && M.modeleT ? function (t) { return M.modeleT(B.params, t); } : null });
         var A = analyser(D);
-        return construire(window.PptxGenJS, D, A, { logo: im[0], photo: im[1] }).writeFile({ fileName: 'Bilan energetique des salons ' + an + ' - ' + D.auj + '.pptx' });
+        return construire(window.PptxGenJS, D, A, { logo: im[0], photo: im[1], ic: im[2] }).writeFile({ fileName: 'Bilan energetique des salons ' + an + ' - ' + D.auj + '.pptx' });
       });
     }).then(function () { msg('Présentation téléchargée'); }).catch(function (e) { console.error(e); msg((e && e.message) || String(e), 1); })
       .then(function () { if (btn) btn.disabled = false; });
   }
   window.CONSO_PPTX = exporter;
-  window.CONSO_PPTX_ = { collecter: collecter, analyser: analyser, construire: construire };
+  window.CONSO_PPTX_ = { collecter: collecter, analyser: analyser, construire: construire, pictos: function () { return pictos(PICTOS); } };
 })();
