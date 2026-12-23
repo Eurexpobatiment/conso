@@ -13,6 +13,10 @@
     inj: '<path d="M12 20V6M6 12l6-6 6 6M4 3h16"/>',
     park: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7.5h3a2.8 2.8 0 0 1 0 5.6h-3"/>',
     hall: '<path d="M3 21V9l9-5 9 5v12M3 21h18M9 21v-7h6v7"/>',
+    perf: '<path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/>',
+    bas: '<path d="M12 4v15M6 13l6 6 6-6"/>',
+    haut: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+    dechets: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     euro: '<path d="M18 6a7 7 0 1 0 0 12M4 10h9M4 14h9"/>',
     horloge: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     temp: '<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>'
@@ -36,6 +40,13 @@
     '.ks .x{min-width:0;flex:1}.ks .v{font-size:19px;font-weight:650;line-height:1.2;white-space:nowrap}.ks .l{font-size:12px;color:var(--text-2);line-height:1.3}' +
     '.kjauge{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}.kjauge i{display:block;height:100%;border-radius:3px;background:var(--c)}' +
     '.gch{display:flex;flex-wrap:wrap;gap:8px}.gch>div{flex:1 1 150px;border-left:3px solid var(--c);background:var(--bg);border-radius:0 8px 8px 0;padding:5px 10px;font-size:12px;color:var(--text-2)}.gch b{font-size:18px;color:var(--text);letter-spacing:-.01em}.gch span{display:block;color:var(--muted)}' +
+    '.ks3{grid-template-columns:repeat(3,1fr)}@media(max-width:940px){.ks3{grid-template-columns:repeat(2,1fr)}}@media(max-width:480px){.ks3{grid-template-columns:1fr}}' +
+    '.fent{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:2px 2px 12px;font-size:14px;color:var(--text-2)}.fent b{color:var(--text);font-size:15px}' +
+    '.fduo{display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center;font-size:12px;color:var(--text-2);margin-top:5px}.fduo div{height:11px}.fduo i{display:block;height:100%;border-radius:0 4px 4px 0;min-width:1px}.fduo b{color:var(--text);font-variant-numeric:tabular-nums}' +
+    '.fcols{columns:3;column-gap:12px}@media(max-width:940px){.fcols{columns:2}}@media(max-width:640px){.fcols{columns:1}}' +
+    '.fgr{break-inside:avoid;border:1px solid var(--line);border-top:3px solid var(--c);border-radius:10px;padding:9px 12px;margin-bottom:12px;background:var(--surface-2)}.fgt{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;margin-bottom:4px}.fgt .kic{width:26px;height:26px;border-radius:8px}.fgt .kic svg{width:16px;height:16px}' +
+    '.fl{display:grid;grid-template-columns:1fr auto;gap:1px 10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);font-size:13px}.fgt+.fl{border-top:0}.fl>span{color:var(--text-2)}.fl>b{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}.fn{grid-column:1/-1;font-size:12px;line-height:1.35}' +
+    '.fed{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.fbar{min-width:150px;width:28%}.fbar .kbar{border-radius:0 4px 4px 0}.fpart{display:inline-block;width:60px;height:7px;border-radius:4px;background:var(--line);margin-right:8px;overflow:hidden;vertical-align:1px}.fpart i{display:block;height:100%;background:var(--accent)}' +
     '.chartbox.large{height:auto;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}' +
     '.chartbox.large svg{width:auto;max-width:none}.chartbox .sh{fill:transparent;cursor:pointer}.chartbox .sh:hover{fill:var(--accent);fill-opacity:.08}' +
     '.chartbox text.mo{font-weight:600;fill:var(--muted)}.chartbox text.val{font-size:10.5px;font-weight:600;fill:var(--text);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}';
@@ -253,5 +264,83 @@
     box.onmousemove = function (e) { var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (t) showTip(e, t); else hideTip(); };
     box.onmouseleave = hideTip;
   }
-  window.TABLEAU = { tuilesPV: tuilesPV, joursPV: joursPV, survolPV: survolPV, tuiles: tuiles, solaire: solaire, salons: salons, parc: parc, perf: perf, col: col, moisFond: moisFond, memeHauteur: memeHauteur };
+  /* 5. Fiche salon */
+  var U = [['cvc', 'CVC', 'var(--s1)'], ['fm', 'Force motrice', '#00AB89'], ['ecl', 'Éclairage', 'var(--s4)'], ['autres', 'Autres', 'var(--line-2)']];
+  /** Barre empilée + légende. q : [[libellé, valeur, couleur]] */
+  function empile(q, d, u) {
+    q = q.filter(function (x) { return x[1] > 0; }); if (!q.length) return '';
+    return '<div class="kbar">' + q.map(function (x) { return '<i style="flex:' + x[1] + ' 0 0;background:' + x[2] + '" title="' + x[0] + ' : ' + fmt(x[1], d) + ' ' + u + '"></i>'; }).join('') + '</div><div class="kleg">' +
+      q.map(function (x) { return '<span><i style="background:' + x[2] + '"></i>' + x[0] + ' ' + fmt(x[1], d) + '</span>'; }).join('') + '</div>';
+  }
+  /** Barres comparées, une par ligne, à la même échelle. q : [[libellé, valeur, couleur]] */
+  function duo(q, d) {
+    var mx = Math.max.apply(null, q.map(function (x) { return isNum(x[1]) ? x[1] : 0; })) || 1;
+    return q.map(function (x) { return '<div class="fduo"><span>' + x[0] + '</span><div><i style="width:' + Math.max(0, isNum(x[1]) ? x[1] / mx * 100 : 0).toFixed(1) + '%;background:' + x[2] + '"></i></div><b>' + (isNum(x[1]) ? fmt(x[1], d) : '—') + '</b></div>'; }).join('');
+  }
+  var GR = [['Chauffage et performance', 'cvc', 'var(--accent)'], ['Électricité', 'elec', 'var(--s1)'], ['Gaz', 'gaz', 'var(--s3)'], ['Solaire', 'pv', 'var(--s4)'], ['Salon et météo', 'salon', 'var(--accent)'], ['Bilan carbone', 'co2', 'var(--text-2)']];
+  function groupe(l) {
+    if (/^(Élec CVC \+ gaz$|Mode |\(?Élec CVC|Indicateur|kWh|Prévision|Écart)/.test(l)) return 0;
+    if (/^Gaz|gaz/.test(l)) return 2;
+    if (/^Prod PV/.test(l)) return 3;
+    if (/^(Élec|CVC|Force|Éclairage|Autres|Coût de l)/.test(l)) return 1;
+    if (/carbone|^dont|CO₂/.test(l)) return 5;
+    return 4;
+  }
+  /** R : tous les résultats [libellé, valeur HTML], rangés ici par thème sous les tuiles */
+  function fiche(s, R) {
+    var o = s.ind, P = B.params, mw = function (v) { return isNum(v) ? fmt(v, 1) : '—'; }, trop = isNum(o.ecart) && o.ecart > 0.2, K = null, C = null;
+    try { K = M.coutsEnergie(s, P); } catch (e) {} try { C = M.bilanCarbone(s, P); } catch (e) {}
+    var eur = function (v) { return isNum(v) ? fmt(v, 0) + ' € HT' : '—'; };
+    var h = '<div class="fent"><b>' + dfr(s.debut) + ' → ' + dfr(s.fin) + '</b><span>' + fmt(o.jours, 0) + ' jour' + (o.jours > 1 ? 's' : '') + '</span><span>' + fmt(o.surfaceLouee, 0) + ' m² loués</span>' + catBadge(o.categorie, 1) + ecartBadge(o.ecart) + '</div>';
+    h += '<div class="kh">' +
+      hero('cvc', 'var(--accent)', 'Élec CVC + gaz', mw(o.cvcGaz), 'MWh', isNum(o.ecart) ? '<b>' + pct(o.ecart) + '</b> par rapport à la prévision' : 'pas de prévision comparable',
+        duo([['Réel', o.cvcGaz, trop ? 'var(--s2)' : 'var(--s1)'], ['Prévu', o.prevision, 'var(--line-2)']], 0)) +
+      hero('elec', 'var(--s1)', 'Électricité des halls', mw(o.elec), 'MWh', 'parc : <b>' + mw(s.elecParc) + '</b> MWh' + (K && isNum(K.elec) ? ' · ' + eur(K.elec) : ''), empile(U.map(function (u) { return [u[1], o[u[0]], u[2]]; }), 0, 'MWh')) +
+      hero('gaz', 'var(--s3)', 'Gaz de l\'évènement', mw(s.gaz), 'MWh', K && isNum(K.gaz) ? eur(K.gaz) : '&nbsp;', empile([['Chauffage', o.gazChauffage, 'var(--s3)'], ['Cuisines, ateliers, bureaux', o.gazCuisine, 'var(--line-2)']], 0, 'MWh')) +
+      (C && C.ok ? hero('co2', 'var(--text-2)', 'Bilan carbone', fmt(C.total, C.total >= 10 ? 1 : 2), 't CO₂e', isNum(C.kgM2) ? '<b>' + fmt(C.kgM2, 2) + '</b> kg par m² loué' : '&nbsp;', postes(C)) : hero('co2', 'var(--text-2)', 'Bilan carbone', '—', '', 'ni consommation ni déchets renseignés', '')) + '</div>';
+    var p = o.perf || {}, cible = p.cat === 'HIVER' ? P.cibleHiver : p.cat === 'ETE' ? P.cibleEte : p.cat === 'MI' ? P.cibleMi : null, bon = isNum(p.v) && isNum(cible) ? p.v <= cible : null, t = o.temp || {};
+    h += '<div class="ks ks3">' +
+      petit('perf', bon === null ? 'var(--muted)' : bon ? 'var(--good)' : 'var(--bad)', isNum(p.v) ? fmt(p.v, 3) + ' <small>' + p.unite + '</small>' : 'n.s.', 'Performance' + (isNum(cible) ? ' · cible ' + fmt(cible, 3) + (bon === null ? '' : bon ? ', atteinte' : ', dépassée') : '')) +
+      petit('m2', 'var(--accent)', fmt(o.kwhM2Jour, 2) + ' <small>kWh/m²/jour</small>', 'Intensité globale (élec + gaz)') +
+      petit('euro', 'var(--accent)', K && isNum(K.total) ? eur(K.total).replace(' € HT', ' <small>€ HT</small>') : '—', 'Coût élec parc + gaz' + (K && isNum(K.total) && o.surfaceLouee > 0 ? ' · ' + fmt(K.total / o.surfaceLouee, 2) + ' € / m²' : '')) +
+      petit('co2', '#0284C7', isNum(o.tmoyExt) ? fmt(o.tmoyExt, 1) + ' <small>°C</small>' : '—', 'Extérieur, en moyenne · ' + fmt(o.djuRetenus, 1) + ' DJU') +
+      petit('temp', 'var(--good)', isNum(t.moy) ? fmt(t.moy, 1) + ' <small>°C</small>' : '—', isNum(t.pctConfort) ? 'Dans les halls · ' + Math.round(t.pctConfort * 100) + ' % dans la plage de confort' : 'Dans les halls : pas de relevé', isNum(t.pctConfort) ? t.pctConfort : undefined) +
+      petit('pv', 'var(--s4)', mw(o.pvSite) + ' <small>MWh</small>', 'Solaire autoconsommé (parking + hall 4.3)') + '</div>';
+    var G = GR.map(function () { return []; }); R.forEach(function (r) { G[groupe(r[0])].push(r); });
+    h += '<div class="card"><h2>Détail des résultats</h2><div class="fcols">' + G.map(function (L, i) {
+      if (!L.length) return ''; var g = GR[i];
+      return '<div class="fgr" style="--c:' + g[2] + '"><div class="fgt">' + ic(g[1]) + g[0] + '</div>' + L.map(function (r) {
+        var v = String(r[1]), m = v.match(/^([\s\S]+?)(<div[\s\S]*|<span class="muted"[\s\S]{65,})$/); // valeur, puis précisions sur toute la largeur
+        return '<div class="fl"><span>' + r[0] + '</span><b>' + (m ? m[1] : v) + '</b>' + (m ? '<div class="fn">' + m[2] + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    }).join('') + '</div></div>';
+    return h;
+  }
+  function postes(C) {
+    var v = function (k) { return C.postes.filter(function (x) { return x.k === k; }).reduce(function (a, x) { return a + x.t; }, 0); };
+    return empile([['Élec', v('elec'), 'var(--s1)'], ['Gaz', v('gaz'), 'var(--s3)'], ['Déchets', C.totalDechets, 'var(--muted)']], C.total >= 10 ? 0 : 1, 't CO₂e');
+  }
+  function legTgbt() { return '<div class="legend">' + U.map(function (u) { return '<span><i style="background:' + u[2] + '"></i>' + u[1] + '</span>'; }).join('') + '</div>'; }
+  function barTgbt(t, tous) {
+    var somme = function (x) { return U.reduce(function (a, u) { return a + Math.max(0, x[u[0]] || 0); }, 0); }, mx = Math.max.apply(null, tous.map(somme)) || 1;
+    return '<div class="kbar" style="width:' + (somme(t) / mx * 100).toFixed(1) + '%">' + U.map(function (u) { var v = t[u[0]]; return v > 0.005 ? '<i style="flex:' + v + ' 0 0;background:' + u[2] + '" title="' + u[1] + ' : ' + fmt(v) + ' MWh"></i>' : ''; }).join('') + '</div>';
+  }
+  function editions(A, P, ya, yp) {
+    var L = [['Électricité des halls', 'elec', 'MWh', 0, 'elec', 'var(--s1)'], ['Gaz', 'gaz', 'MWh', 0, 'gaz', 'var(--s3)'], ['Intensité', 'kwhM2Jour', 'kWh/m²/jour', 2, 'm2', 'var(--accent)'], ['Performance chauffage', 'kwhM2DJU', 'kWh/m²/DJU', 3, 'perf', 'var(--accent)']]
+      .filter(function (l) { return isNum(A[l[1]]) && isNum(P[l[1]]) && P[l[1]] > 0; });
+    return L.length ? '<div class="fed">' + L.map(function (l) {
+      var a = A[l[1]], b = P[l[1]], e = a / b - 1;
+      return '<div class="fgr" style="--c:' + l[5] + '"><div class="fgt">' + ic(l[4]) + '<span>' + l[0] + ' <small class="muted">' + l[2] + '</small></span><span class="badge ' + (Math.abs(e) < 0.05 ? '' : e > 0 ? 'bad' : 'good') + '" style="margin-left:auto">' + pct(e) + '</span></div>' + duo([[ya, a, l[5]], [yp, b, 'var(--line-2)']], l[3]) + '</div>';
+    }).join('') + '</div>' : '';
+  }
+  function temperatures(t) {
+    return '<div class="ks">' + petit('temp', 'var(--good)', fmt(t.moy) + ' <small>°C</small>', 'Température moyenne') + petit('bas', 'var(--s1)', fmt(t.min) + ' <small>°C</small>', 'Minimum relevé') +
+      petit('haut', 'var(--s2)', fmt(t.max) + ' <small>°C</small>', 'Maximum relevé') + petit('salon', 'var(--accent)', t.nRel, 'Relevés (' + t.nVal + ' valeurs)') + '</div>';
+  }
+  function carbone(C, R) {
+    var k = [['co2', 'var(--text-2)'], ['elec', 'var(--s1)'], ['dechets', 'var(--muted)'], ['m2', 'var(--accent)'], ['salon', 'var(--accent)'], ['dechets', 'var(--muted)']], lib = ['Total', 'Énergie', 'Déchets (émissions)', 'Par m² loué', 'Par jour', 'Déchets collectés'];
+    return '<div class="ks ks3">' + R.map(function (r, i) { var m = String(r[1]).match(/^([\d\s.,]+)(.*)$/); return petit(k[i][0], k[i][1], m ? m[1].trim() + ' <small>' + m[2].split(' · ')[0] + '</small>' : '<small>' + r[1] + '</small>', lib[i] + (m && m[2].indexOf(' · ') > 0 ? ' · ' + m[2].split(' · ')[1] : '')); }).join('') + '</div>' + postes(C);
+  }
+  function part(x) { return '<span class="fpart"><i style="width:' + Math.round(Math.max(0, x) * 100) + '%"></i></span>'; }
+  window.TABLEAU = { fiche: fiche, legTgbt: legTgbt, barTgbt: barTgbt, editions: editions, temperatures: temperatures, carbone: carbone, part: part, tuilesPV: tuilesPV, joursPV: joursPV, survolPV: survolPV, tuiles: tuiles, solaire: solaire, salons: salons, parc: parc, perf: perf, col: col, moisFond: moisFond, memeHauteur: memeHauteur };
 })();

@@ -554,7 +554,7 @@ window.chargerOngletEau = function(){
   <main>
     <div id="psBanner"></div>
     <div id="psRapport"></div>
-    <div class="card" id="psResCard"><h2>Résultats</h2><div class="res" id="psRes"></div></div>
+    <div id="psResCard"><div id="psRes"></div></div>
     <div class="card" id="psCompCard" style="display:none"><h2 id="psCompTitre">Comparaison avec l'édition précédente</h2><div id="psComp"></div></div>
     <div class="card" id="psTgbtCard"><h2>Consommations par TGBT / hall</h2><div id="psTgbt"></div></div>
     <div class="card" id="psTempCard"><h2>Températures des halls</h2><div id="psTemp"></div></div>
@@ -1043,7 +1043,7 @@ function renderSalons(){
     if(s.fige==='OUI')b.push('<span class="badge">Valeurs Excel</span>');
     if(s.fin&&s.fin>=now)b.push('<span class="badge info">À venir</span>');
     b.push(ecartBadge(o.ecart));
-    return '<div class="item" data-id="'+s.id+'"><div style="flex:1;min-width:0"><div class="name">'+esc(s.salon)+'</div><div class="meta">'+dfr(s.debut)+' → '+dfr(s.fin)+' · '+fmt(o.jours,0)+' j · '+fmt(o.surfaceLouee,0)+' m²</div><div class="row" style="margin-top:4px;gap:4px">'+b.join('')+'</div></div>'+
+    return '<div class="item" style="border-left:4px solid '+(catInfo(o.categorie)||{coul:'var(--line-2)'}).coul+'" data-id="'+s.id+'"><div style="flex:1;min-width:0"><div class="name">'+esc(s.salon)+'</div><div class="meta">'+dfr(s.debut)+' → '+dfr(s.fin)+' · '+fmt(o.jours,0)+' j · '+fmt(o.surfaceLouee,0)+' m²</div><div class="row" style="margin-top:4px;gap:4px">'+b.join('')+'</div></div>'+
       '<div class="num" title="Élec CVC + gaz"><b>'+fmt(o.cvcGaz)+'</b> <span class="small muted">MWh CVC + gaz</span><div class="small muted">'+fmt(o.kwhM2JourCvc,3)+' kWh/m²/j</div>'+(o.temp&&isNum(o.temp.moy)?'<div class="small muted">'+fmt(o.temp.moy)+' °C'+(isNum(o.temp.pctConfort)?' · '+Math.round(o.temp.pctConfort*100)+' % confort':'')+'</div>':'')+'</div></div>';
   }).join(''):'<div class="empty">Aucun salon.</div>';
 }
@@ -1121,12 +1121,12 @@ function renderSalonRes(s){
       ['dont déchets',CB.dechets.length?tco(CB.totalDechets)+' ('+fmt(CB.tonnes,1)+' t)':'non renseignés'],
       ['CO₂e / m² loué',isNum(CB.kgM2)?fmt(CB.kgM2,2)+' kg':'—']);
   }catch(e){console.warn(e)}
-  $('psRes').innerHTML=R.map(function(r){return '<div><div class="l">'+r[0]+'</div><div class="v">'+r[1]+'</div></div>'}).join('');
+  $('psRes').innerHTML=TABLEAU.fiche(s,R);
   var pt=o.parTgbt||[], sumT=function(k){return pt.reduce(function(a,t){return a+(t[k]||0)},0)};
-  $('psTgbt').innerHTML=pt.length?(s.fige==='OUI'?'<div class="banner info">Salon figé : détail calculé à partir des index importés, il peut différer des totaux repris d’Excel.</div>':'')+
-    '<div class="tablewrap"><table><thead><tr><th style="text-align:left">TGBT</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr></thead><tbody>'+
-    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+(t.partage?' <span class="muted" style="font-size:12px">· partagé, '+Math.round(t.partage.ratio*100)+' % de '+fmt(t.partage.mesure)+' MWh</span>':'')+(t.froid?' <span class="muted" style="font-size:12px" title="Réparti au m² et au jour entre : '+esc(t.froid.avec.join(', '))+'">· groupes froid partagés : '+fmt(t.froid.part)+' MWh sur '+fmt(t.froid.mesure)+' ('+Math.round(t.froid.ratio*100)+' %)'+(Math.abs(t.froid.ecart)>0.005?(t.froid.ecart<0?', '+fmt(-t.froid.ecart)+' MWh cédés':', '+fmt(t.froid.ecart)+' MWh reçus'):'')+'</span>':'')+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
-    '<tr><td style="text-align:left"><b>Total</b></td><td><b>'+fmt(sumT('elec'))+'</b></td><td><b>'+fmt(sumT('cvc'))+'</b></td><td><b>'+fmt(sumT('fm'))+'</b></td><td><b>'+fmt(sumT('ecl'))+'</b></td><td><b>'+fmt(sumT('autres'))+'</b></td></tr>'+
+  $('psTgbt').innerHTML=pt.length?TABLEAU.legTgbt()+(s.fige==='OUI'?'<div class="banner info">Salon figé : détail calculé à partir des index importés, il peut différer des totaux repris d’Excel.</div>':'')+
+    '<div class="tablewrap" style="max-height:none"><table><thead><tr><th style="text-align:left">TGBT</th><th style="text-align:left">Répartition</th><th>Élec</th><th>CVC</th><th>FM</th><th>ECL</th><th>Autres</th></tr></thead><tbody>'+
+    pt.map(function(t){return '<tr><td style="text-align:left">'+esc(t.tgbt)+(t.partage?' <span class="muted" style="font-size:12px">· partagé, '+Math.round(t.partage.ratio*100)+' % de '+fmt(t.partage.mesure)+' MWh</span>':'')+(t.froid?' <span class="muted" style="font-size:12px" title="Réparti au m² et au jour entre : '+esc(t.froid.avec.join(', '))+'">· groupes froid partagés : '+fmt(t.froid.part)+' MWh sur '+fmt(t.froid.mesure)+' ('+Math.round(t.froid.ratio*100)+' %)'+(Math.abs(t.froid.ecart)>0.005?(t.froid.ecart<0?', '+fmt(-t.froid.ecart)+' MWh cédés':', '+fmt(t.froid.ecart)+' MWh reçus'):'')+'</span>':'')+'</td><td class="fbar">'+TABLEAU.barTgbt(t,pt)+'</td><td><b>'+fmt(t.elec)+'</b></td><td>'+fmt(t.cvc)+'</td><td>'+fmt(t.fm)+'</td><td>'+fmt(t.ecl)+'</td><td>'+fmt(t.autres)+'</td></tr>'}).join('')+
+    '<tr><td style="text-align:left"><b>Total</b></td><td></td><td><b>'+fmt(sumT('elec'))+'</b></td><td><b>'+fmt(sumT('cvc'))+'</b></td><td><b>'+fmt(sumT('fm'))+'</b></td><td><b>'+fmt(sumT('ecl'))+'</b></td><td><b>'+fmt(sumT('autres'))+'</b></td></tr>'+
     '</tbody></table></div><div style="color:var(--muted);font-size:12px;margin-top:6px">MWh, d’après les index saisis. Le gaz n’est pas réparti par hall.</div>':'<div class="empty">Aucun index saisi.</div>';
   var ban='';
   if(o.jours&&o.joursMeteo<o.jours)ban+='<div class="banner info">Météo disponible pour '+o.joursMeteo+' jour(s) sur '+o.jours+' : les DJU seront complétés après la mise à jour météo.</div>';
@@ -1197,9 +1197,9 @@ function renderCarbone(s){
   var R=[['Total',tco(C.total)],['Énergie',tco(C.energie)],['Déchets',C.dechets.length?tco(C.totalDechets):'non renseignés'],
     ['Par m² loué',isNum(C.kgM2)?fmt(C.kgM2,2)+' kg CO₂e':'—'],['Par jour',isNum(C.tJour)?tco(C.tJour):'—'],['Déchets',C.tonnes>0?fmt(C.tonnes,2)+' t'+(isNum(C.kgDechetsM2)?' · '+fmt(C.kgDechetsM2,2)+' kg/m²':''):'—']];
   var L=C.postes.concat(C.dechets);
-  $('psCarb').innerHTML='<div class="res">'+R.map(function(r){return '<div><div class="l">'+r[0]+'</div><div class="v">'+r[1]+'</div></div>'}).join('')+'</div>'+
+  $('psCarb').innerHTML=TABLEAU.carbone(C,R)+
     '<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th style="text-align:left">Poste</th><th>Quantité</th><th>Facteur</th><th>t CO₂e</th><th>Part</th></tr></thead><tbody>'+
-    L.map(function(x){return '<tr><td style="text-align:left">'+esc(x.lib)+'</td><td>'+fmt(x.qte,2)+' '+x.unite+'</td><td>'+fmt(x.fe,x.fe<1?4:0)+' '+x.ufe+'</td><td><b>'+fmt(x.t,2)+'</b></td><td>'+(C.total>0?Math.round(x.t/C.total*100)+' %':'—')+'</td></tr>'}).join('')+
+    L.map(function(x){return '<tr><td style="text-align:left">'+esc(x.lib)+'</td><td>'+fmt(x.qte,2)+' '+x.unite+'</td><td>'+fmt(x.fe,x.fe<1?4:0)+' '+x.ufe+'</td><td><b>'+fmt(x.t,2)+'</b></td><td>'+(C.total>0?TABLEAU.part(x.t/C.total)+Math.round(x.t/C.total*100)+' %':'—')+'</td></tr>'}).join('')+
     '</tbody></table></div><div style="color:var(--muted);font-size:12px;margin-top:6px">Facteurs ADEME (Base Empreinte), modifiables dans Réglages › Bilan carbone.'+
     (C.inconnus.length?' '+C.inconnus.length+' flux de déchets saisi(s) absent(s) des réglages, non compté(s).':'')+'</div>';
 }
@@ -1526,7 +1526,7 @@ function renderTemp(s){
   var lo=t.seuilBas, hi=t.seuilHaut, h='';
   if(t.nonRelies&&t.nonRelies.length)h+='<div class="banner info">Halls sans colonne de température associée : '+t.nonRelies.map(esc).join(', ')+' — à régler dans Réglages › Correspondance des halls.</div>';
   if(!t.nVal){el.innerHTML=h+'<div class="muted small">Aucun relevé de température pour ces halls entre le '+dfr(s.debut)+' et le '+dfr(s.fin)+'.</div>';return}
-  h+='<div class="res"><div><div class="l">T moyenne</div><div class="v">'+fmt(t.moy)+' °C</div></div><div><div class="l">T min</div><div class="v">'+fmt(t.min)+' °C</div></div><div><div class="l">T max</div><div class="v">'+fmt(t.max)+' °C</div></div><div><div class="l">Relevés</div><div class="v">'+t.nRel+' <span class="small muted">('+t.nVal+' valeurs)</span></div></div></div>';
+  h+=TABLEAU.temperatures(t);
   if(isNum(t.pctConfort)){
     h+='<div class="small" style="margin-top:12px">Plage de confort : <b>'+fmt(lo)+' – '+fmt(hi)+' °C</b></div><div class="tbar">'+
       (t.pctFroid?'<i style="width:'+t.pctFroid*100+'%;background:var(--s1)"></i>':'')+(t.pctConfort?'<i style="width:'+t.pctConfort*100+'%;background:var(--good)"></i>':'')+(t.pctChaud?'<i style="width:'+t.pctChaud*100+'%;background:var(--s2)"></i>':'')+'</div>'+
@@ -2587,7 +2587,7 @@ function chEtat(){run('chEtatCharte').then(function(e){$('chEtat').innerHTML=(e.
     if (P.fige === 'OUI') notes.push(yp + ' : valeurs figées' + (P.cvc === '' ? ' (CVC non relevé : ratio kWh/m²/DJU non comparable)' : ''));
     notes.push('Édition rapprochée par le nom du salon (renommer l\'un des deux si le rapprochement est faux ou manquant). Écart : vert = baisse, rouge = hausse de plus de 5 %.');
     h += '<div class="small muted" style="margin-top:6px">' + notes.map(esc).join('<br>') + '</div>';
-    $('psComp').innerHTML = h;
+    $('psComp').innerHTML = TABLEAU.editions(A, P, ya, yp) + h;
   }
   var orig = window.renderSalonRes;
   window.renderSalonRes = renderSalonRes = function (s) { var r = orig.apply(this, arguments); try { rendre(s); } catch (e) { console.error('comparaison', e); } return r; };
