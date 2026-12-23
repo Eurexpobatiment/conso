@@ -30,9 +30,10 @@
     '.ks .t{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;gap:10px;align-items:center;min-width:0}' +
     '.ks .x{min-width:0;flex:1}.ks .v{font-size:19px;font-weight:650;line-height:1.2;white-space:nowrap}.ks .l{font-size:12px;color:var(--text-2);line-height:1.3}' +
     '.kjauge{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}.kjauge i{display:block;height:100%;border-radius:3px;background:var(--c)}' +
+    '.gch{display:flex;flex-wrap:wrap;gap:8px}.gch>div{flex:1 1 150px;border-left:3px solid var(--c);background:var(--bg);border-radius:0 8px 8px 0;padding:5px 10px;font-size:12px;color:var(--text-2)}.gch b{font-size:18px;color:var(--text);letter-spacing:-.01em}.gch span{display:block;color:var(--muted)}' +
     '.chartbox.large{height:auto;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}' +
     '.chartbox.large svg{width:auto;max-width:none}.chartbox .sh{fill:transparent;cursor:pointer}.chartbox .sh:hover{fill:var(--accent);fill-opacity:.08}' +
-    '.chartbox text.mo{font-weight:600;fill:var(--muted)}.chartbox text.val{font-size:10.5px;font-weight:600;fill:var(--text)}';
+    '.chartbox text.mo{font-weight:600;fill:var(--muted)}.chartbox text.val{font-size:10.5px;font-weight:600;fill:var(--text);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}';
   document.head.appendChild(st);
 
   function ic(k) { return '<span class="kic"><svg viewBox="0 0 24 24">' + IC[k] + '</svg></span>'; }
@@ -89,9 +90,19 @@
     el.innerHTML = mini(t, 'var(--s4)', 'MWh injectés');
   }
 
-  function col(x, y0, w, h) { // colonne à sommet arrondi, posée sur la ligne de base
-    if (!(h > 0)) return ''; var r = Math.min(4, w / 2, h), y = y0 - h;
-    return 'M' + x + ' ' + y0 + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + (y + r) + 'V' + y0 + 'Z';
+  function col(x, y0, w, h, sens) { // colonne à bout arrondi, posée sur la ligne de base (sens -1 : vers le bas)
+    if (!(h > 0)) return ''; var r = Math.min(4, w / 2, h), d = sens === -1 ? -1 : 1, y = y0 - d * h, q = y + d * r;
+    return 'M' + x + ' ' + y0 + 'V' + q + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + q + 'V' + y0 + 'Z';
+  }
+  /** Fond des graphiques mensuels : un mois sur deux légèrement grisé */
+  function moisFond(L, pw, y0, y1) {
+    var g = ''; for (var i = 0; i < 12; i += 2) g += '<rect x="' + (L + i * pw / 12) + '" y="' + y0 + '" width="' + pw / 12 + '" height="' + (y1 - y0) + '" style="fill:var(--bg)"/>'; return g;
+  }
+  /** Hauteur pour que deux cartes côte à côte finissent au même niveau (sinon hauteur par défaut) */
+  function memeHauteur(bx, ref, defaut) {
+    var a = bx.closest('.card').getBoundingClientRect(), b = ref.closest('.card').getBoundingClientRect();
+    if (Math.abs(a.top - b.top) > 4) return defaut;
+    return Math.max(defaut, Math.min(480, Math.round(ref.getBoundingClientRect().bottom - bx.getBoundingClientRect().top)));
   }
   /** Cadre commun : salons de gauche à droite, bandes par mois, noms inclinés. o = {min, tk, Y(v, haut), txt, bar, tip} */
   function dessine(box, ss, o) {
@@ -100,7 +111,7 @@
     var pas = Math.max(o.min, (dispo - L - R) / n), W = Math.floor(L + R + n * pas), y0 = T + ph, H = y0 + Bm, g = '';
     var Y = function (v) { return y0 - o.part(Math.max(0, v)) * ph; };
     // bandes par mois (mois d'ouverture)
-    for (var i = 0, k = 0; i < n; k++) {
+    for (var i = 0, k = 0; i < n && !o.sansMois; k++) {
       var m = String(ss[i].debut || '').slice(0, 7), j = i; while (j < n && String(ss[j].debut || '').slice(0, 7) === m) j++;
       var x = L + i * pas, w = (j - i) * pas;
       if (k % 2 === 0) g += '<rect x="' + x + '" y="0" width="' + w + '" height="' + y0 + '" style="fill:var(--bg)"/>';
@@ -108,6 +119,7 @@
       i = j;
     }
     o.graduations(ph).forEach(function (t) { g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + o.txt(t) + '</text>'; });
+    if (o.fond) g += o.fond(L, W - R, Y, y0);
     ss.forEach(function (s, i) {
       var c = L + (i + 0.5) * pas, nom = s.salon.length > 18 ? s.salon.slice(0, 17) + '…' : s.salon;
       g += o.bar(s, c, pas, Y, y0) + '<text transform="translate(' + (c + 4) + ',' + (y0 + 13) + ') rotate(-45)" text-anchor="end">' + esc(nom) + '</text>' +
@@ -166,5 +178,21 @@
       }, tip: tip
     });
   }
-  window.TABLEAU = { tuiles: tuiles, solaire: solaire, salons: salons, parc: parc };
+  /* 3. Performance d'une catégorie de salons, du plus petit au plus grand : la part au-dessus de la cible est en rouge */
+  function perf(box, ss, C, cible, tip) {
+    var mx0 = Math.max.apply(null, ss.map(function (s) { return s.ind.perf.v; }).concat(cible ? [cible] : [])), tk = ticks(0, mx0, 5), mx = tk[tk.length - 1];
+    dessine(box, ss, {
+      min: 34, sansMois: 1, part: function (x) { return x / mx; }, graduations: function () { return tk; },
+      txt: function (t) { return t.toLocaleString('fr-FR', { maximumFractionDigits: 3 }); },
+      fond: function (x0, x1, Y, y0) { return cible ? '<rect x="' + x0 + '" y="' + Y(cible) + '" width="' + (x1 - x0) + '" height="' + (y0 - Y(cible)) + '" style="fill:var(--good);fill-opacity:.09"/><line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(cible) + '" y2="' + Y(cible) + '" style="stroke:var(--good);stroke-width:1.5;stroke-dasharray:6 4"/><text x="' + (x0 + 6) + '" y="' + (Y(cible) - 6) + '" style="font-weight:600;fill:var(--good)">Cible ' + fmt(cible, 3) + '</text>' : ''; },
+      bar: function (s, c, pas, Y, y0) {
+        var v = s.ind.perf.v, w = Math.min(34, pas * 0.62), x = c - w / 2, trop = cible && v > cible, g;
+        if (!trop) g = '<path d="' + col(x, y0, w, Math.max(1, y0 - Y(v))) + '" fill="' + C.coul + '"/>';
+        else g = '<rect x="' + x + '" y="' + Y(cible) + '" width="' + w + '" height="' + (y0 - Y(cible)) + '" fill="' + C.coul + '"/><path d="' + col(x, Y(cible) - 1, w, Math.max(1, Y(cible) - 1 - Y(v))) + '" style="fill:var(--bad)"/>';
+        return g + '<text class="val" x="' + c + '" y="' + (Y(v) - 5) + '" text-anchor="middle">' + fmt(v, 3) + '</text>';
+      },
+      tip: tip
+    });
+  }
+  window.TABLEAU = { tuiles: tuiles, solaire: solaire, salons: salons, parc: parc, perf: perf, col: col, moisFond: moisFond, memeHauteur: memeHauteur };
 })();
